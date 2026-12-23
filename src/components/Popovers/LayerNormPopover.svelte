@@ -11,7 +11,7 @@
 
 <CommonPopover
 	className="ln-popover"
-	title="层归一化"
+	title="RMSNorm 归一化"
 	{offset}
 	{triggeredBy}
 	{trigger}
@@ -19,7 +19,7 @@
 	goTo="article-ln"
 >
 	<div class="ln-content">
-		对层输入进行标准化，使其呈现稳定标准分布。
+		按均方根对层输入进行归一化（不减均值），使激活值保持稳定分布。
 	</div></CommonPopover
 >
 

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tokens, modelMeta, attentionHeadIdx, vectorHeight, blockIdx } from '~/store';
 	import classNames from 'classnames';
-	import { onMount } from 'svelte';
 	import VectorCanvas from './common/VectorCanvas.svelte';
 	import OperationGroup from './OperationGroup.svelte';
 	import { Tooltip } from 'flowbite-svelte';
@@ -19,20 +18,10 @@
 	const keyHeadVectorColor = 'bg-red-300';
 	const valHeadVectorColor = 'bg-green-300';
 
-	// attentionHeadIdx subscribe
-	const headCursors = {};
-
-	onMount(() => {
-		const unsubscribe = attentionHeadIdx.subscribe(async (newIdx) => {
-			Object.values(headCursors).forEach((el) => {
-				el.style.top = `${($vectorHeight / $modelMeta.attention_head_num) * newIdx}px`;
-			});
-		});
-
-		return () => {
-			unsubscribe();
-		};
-	});
+	$: headDim = $modelMeta.dimension / $modelMeta.attention_head_num;
+	$: kvDim = ($modelMeta.kv_head_num ?? $modelMeta.attention_head_num) * headDim;
+	$: qkvDim = $modelMeta.dimension + 2 * kvDim;
+	$: headOffset = ($vectorHeight / $modelMeta.attention_head_num) * $attentionHeadIdx;
 </script>
 
 <div class={classNames('qkv', className)} role="none" data-click="qkv-step">
@@ -77,8 +66,8 @@
 					<div class={`sub-vector query relative flex grow flex-col ${queryVectorColor}`}>
 						<VectorCanvas colorScale="blue" active={vectorHoverIdx === index} />
 						<div
-							class={`sub-vector x1-12 head1 ${queryHeadVectorColor} absolute`}
-							bind:this={headCursors[`token${index}_query`]}
+							class={`sub-vector x1-head head1 ${queryHeadVectorColor} absolute`}
+							style={`top: ${headOffset}px;`}
 						></div>
 						<div class="sub-vector head-rest">
 							{#if vectorHoverIdx !== index}<span>Q</span>{/if}
@@ -87,8 +76,8 @@
 					<div class={`sub-vector key relative flex grow flex-col ${keyVectorColor}`}>
 						<VectorCanvas colorScale="red" active={vectorHoverIdx === index} />
 						<div
-							class={`sub-vector x1-12 head1 ${keyHeadVectorColor} absolute`}
-							bind:this={headCursors[`token${index}_key`]}
+							class={`sub-vector x1-head head1 ${keyHeadVectorColor} absolute`}
+							style={`top: ${headOffset}px;`}
 						></div>
 						<div class="sub-vector head-rest">
 							{#if vectorHoverIdx !== index}<span>K</span>{/if}
@@ -97,8 +86,8 @@
 					<div class={`sub-vector value relative flex grow flex-col ${valVectorColor}`}>
 						<VectorCanvas colorScale="green" active={vectorHoverIdx === index} />
 						<div
-							class={`sub-vector x1-12 head1 ${valHeadVectorColor} absolute`}
-							bind:this={headCursors[`token${index}_value`]}
+							class={`sub-vector x1-head head1 ${valHeadVectorColor} absolute`}
+							style={`top: ${headOffset}px;`}
 						></div>
 						<div class="sub-vector head-rest">
 							{#if vectorHoverIdx !== index}<span>V</span>{/if}
@@ -107,7 +96,7 @@
 				</div>
 			{/each}
 			<Tooltip class="popover" triggeredBy={'.qkv .qkv-column .vector'} placement="right"
-				>vector({$modelMeta.dimension * 3})</Tooltip
+				>vector({qkvDim})</Tooltip
 			>
 		</div>
 	</div>
@@ -170,11 +159,6 @@
 			}
 		}
 
-		&.animate-forward {
-			.vector-column {
-				transition-delay: 900ms;
-				transition: left 100ms;
-			}
-		}
+
 	}
 </style>

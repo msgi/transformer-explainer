@@ -17,7 +17,11 @@ type ModelMetaData = {
 	layer_num: number;
 	attention_head_num: number;
 	dimension: number;
+	intermediate_size?: number;
 	chunkTotal?: number;
+	kv_head_num?: number;
+	vocab_size?: number;
+	model_name?: string;
 };
 
 type HighlightedToken = {
@@ -50,7 +54,7 @@ type Probability = {
 type Probabilities = Probability[];
 type ModelData = {
 	logits: number[];
-	outputs: Record<string, { data: number[][]; dims: number[]; size: number }>;
+	outputs: Record<string, { data: number[][]; dims?: number[]; size?: number }>;
 	probabilities: Probabilities;
 	sampled: Probability;
 };

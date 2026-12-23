@@ -14,6 +14,11 @@
 
 	const tokenGap = 6;
 
+	$: headDim = $modelMeta.dimension / $modelMeta.attention_head_num;
+	$: kvDim = ($modelMeta.kv_head_num ?? $modelMeta.attention_head_num) * headDim;
+	$: qkvDim = $modelMeta.dimension + 2 * kvDim;
+	$: hiddenDim = $modelMeta.dimension;
+
 	// generate data
 	const visibleDimension = 18;
 	$: tokenLen = $tokens.length;
@@ -340,7 +345,7 @@
 		<div class="matrix flex flex-col items-center">
 			<div class="title flex items-center gap-1">
 				Q·K·V 权重<HelpPopover id="qkv-weights" 
-					>{`将嵌入向量转换为Query、Key和Value。\n这些参数在训练过程中学习获得，在预测阶段保持固定。`}</HelpPopover
+					>{`将嵌入向量转换为Query、Key和Value。\nQwen2.5 采用 GQA：14 个 Query 头共享 2 组 K/V 头。\n这些参数在训练过程中学习获得，在预测阶段保持固定。`}</HelpPopover
 				>
 			</div>
 			<div class="flex gap-0">
@@ -357,7 +362,7 @@
 				/>
 			</div>
 
-			<div class="size">({$modelMeta.dimension}, {$modelMeta.dimension * 3})</div>
+			<div class="size">({$modelMeta.dimension}, {qkvDim})</div>
 		</div>
 		<div class="operator"><div class="symbol plus">+</div></div>
 		<div class="matrix flex flex-col items-center">
@@ -377,7 +382,7 @@
 				colorScale={embeddingColorScale}
 				highlightRow={highlightCol}
 			/>
-			<div class="size">({$modelMeta.dimension * 3})</div>
+			<div class="size">({qkvDim})</div>
 		</div>
 		<div class="operator"><div class="symbol equal">=</div></div>
 		<div class="matrix flex flex-col items-center">
@@ -404,7 +409,7 @@
 					{highlightRow}
 				/>
 			</div>
-			<div class="size">({tokenLen}, {$modelMeta.dimension * 3})</div>
+			<div class="size">({tokenLen}, {qkvDim})</div>
 		</div>
 	</div>
 	<div class="formula">
@@ -413,7 +418,7 @@
 				<Katex
 					displayMode
 					math={`
-	(Embedding_{1,1}×Weights_{1,1} + \\cdots + Embedding_{1,768}×Weights_{768,1})`}
+	(Embedding_{1,1}×Weights_{1,1} + \\cdots + Embedding_{1,${hiddenDim}}×Weights_{${hiddenDim},1})`}
 				/>
 			</span>
 			<span class="part2">
@@ -424,7 +429,7 @@
 			<Katex
 				displayMode
 				math={`
-	\\sum_{d=1}^{768} Embedding_{id} \\cdot Weights_{dj} + Bias_j = QKV_{ij} 
+	\\sum_{d=1}^{${hiddenDim}} Embedding_{id} \\cdot Weights_{dj} + Bias_j = QKV_{ij} 
 	`}
 			/>
 		</div>

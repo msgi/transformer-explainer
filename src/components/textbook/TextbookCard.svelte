@@ -81,7 +81,8 @@
 <style lang="scss">
 	.text-card {
 		width: 540px;
-		height: 300px;
+		height: 380px;
+		max-height: calc(100vh - 4rem);
 		box-shadow:
 			0 12px 32px rgba(0, 0, 0, 0.12),
 			0 4px 8px rgba(0, 0, 0, 0.06);
@@ -99,6 +100,7 @@
 
 		.card-body {
 			flex: 1 0 0;
+			min-height: 0;
 			padding: 0 1rem 0.5rem 1rem;
 		}
 	}
@@ -141,6 +143,9 @@
 		line-height: 1.6;
 		font-size: 0.95rem;
 		cursor: default;
+		height: 100%;
+		overflow-y: auto;
+		padding-right: 0.15rem;
 	}
 
 	:global(.textbook-content p) {
@@ -241,5 +246,45 @@
 	:global(.textbook-content .item-content) {
 		flex: 1;
 		line-height: 1.4;
+	}
+
+	:global(.textbook-content .model-compare) {
+		margin-top: 0.45rem;
+		padding: 0.35rem 0.5rem;
+		border-radius: 0.4rem;
+		border: 1px solid rgba(59, 130, 246, 0.14);
+		background: rgba(59, 130, 246, 0.06);
+		font-size: 0.74rem;
+		line-height: 1.4;
+	}
+
+	:global(.textbook-content .model-compare .mc-title) {
+		margin-bottom: 0.15rem;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: theme('colors.blue.600');
+	}
+
+	:global(.textbook-content .model-compare .mc-row) {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.4rem;
+	}
+
+	:global(.textbook-content .model-compare .mc-row + .mc-row) {
+		margin-top: 0.05rem;
+	}
+
+	:global(.textbook-content .model-compare .mc-model) {
+		flex: 0 0 5.2rem;
+		font-weight: 600;
+		color: theme('colors.gray.700');
+	}
+
+	:global(.textbook-content p.model-note) {
+		margin-top: 0.4rem;
+		font-size: 0.76rem;
+		line-height: 1.45;
+		color: theme('colors.gray.500');
 	}
 </style>

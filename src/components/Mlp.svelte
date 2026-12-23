@@ -27,6 +27,7 @@
 	}
 
 	let vectorHoverIdx: number | null = null;
+	$: intermediateSize = $modelMeta.intermediate_size ?? $modelMeta.dimension * 4;
 </script>
 
 <div class={classNames('mlp', 'mlpUp', 'mlpDown', className)} data-click="mlp-step">
@@ -61,7 +62,7 @@
 						<span class="label float">{token}</span>
 						<div class={`vector flex flex-col  ${firstLayerlColor}`}>
 							<VectorCanvas colorScale="purple" active={vectorHoverIdx === index} />
-							<div class="sub-vector x1-12 head1"></div>
+							<div class="sub-vector x1-head head1"></div>
 							<div class="sub-vector head-rest grow"></div>
 						</div>
 					</div>
@@ -90,7 +91,7 @@
 			</div>
 		</div>
 		<Tooltip triggeredBy={'.step.mlp .mlp-mid-column .cell'} class="popover" placement="right">
-			vector({$modelMeta.dimension * 4})</Tooltip
+			vector({intermediateSize})</Tooltip
 		>
 		<div class="layer mlpDown out-layer relative flex justify-between">
 			<div class="activation">

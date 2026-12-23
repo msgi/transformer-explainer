@@ -235,49 +235,10 @@
 						</div>
 					{/each}
 				</div>
-				<!-- position embedding -->
-				<div class="column symbol embedding-detail">
-					{#each $tokens as token, index}
-						<div class="cell text-lg">+</div>
-					{/each}
-				</div>
-				<div class="column embedding-detail position-embedding">
-					<div class="subtitle flex gap-1">
-						<TextbookTooltip id="positional-encoding">
-							<span>位置编码</span>
-						</TextbookTooltip>
-						<!-- <HelpPopover
-							id="position-embedding"
-							goTo="article-positional-embedding"
-							>{`Converts token positions into \nnumerical representations that \ncapture their order in the sequence.`}</HelpPopover
-						> -->
-					</div>
-					{#each $tokens as token, index}
-						<div class="cell flex items-center">
-							<div class={`vector ${embeddingVectorColor}`}>
-								<VectorCanvas
-									active
-									colorScale={(d, i) => {
-										return d3
-											.scaleDiverging()
-											.domain([0, 0.5, 1])
-											.range([theme.colors['red'][400], 'white', theme.colors['blue'][400]])(d);
-									}}
-								/>
-							</div>
-							<span class="index-val text-xs">
-								{#if index === 0}
-									<span class="label">position</span><br />
-								{/if}
-								<span class="val">{index}</span>
-							</span>
-						</div>
-					{/each}
-				</div>
-				<div class="column symbol embedding-detail">
-					{#each $tokens as token, index}
-						<div class="cell">=</div>
-					{/each}
+				<!-- RoPE: position information is injected in attention, not added to token embeddings -->
+				<div class="column embedding-detail rope-note">
+					<span class="rope-title">RoPE 位置编码</span>
+					<span class="rope-text">在注意力层旋转 Q / K，不额外加到词嵌入</span>
 				</div>
 				<Tooltip triggeredBy=".embedding .vector" class="popover" placement="right"
 					>vector({$modelMeta.dimension})</Tooltip
@@ -386,17 +347,21 @@
 				}
 			}
 
-			.position-embedding {
-				.subtitle {
-					margin-left: -1rem;
+			.rope-note {
+				width: 9rem;
+				justify-content: center;
+				align-items: flex-start;
+				gap: 0.35rem;
+				padding-left: 0.5rem;
+				line-height: 1.4;
+				color: theme('colors.gray.500');
+				.rope-title {
+					font-size: 0.8rem;
+					color: theme('colors.gray.600');
+					white-space: nowrap;
 				}
-				.cell {
-					justify-content: center;
-					gap: 0.5rem;
-				}
-				.index-val {
-					width: 2rem;
-					justify-content: start;
+				.rope-text {
+					font-size: 0.7rem;
 				}
 			}
 		}

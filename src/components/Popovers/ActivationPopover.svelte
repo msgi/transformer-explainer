@@ -11,7 +11,7 @@
 
 <CommonPopover
 	className="activation-popover"
-	title="GELU 激活"
+	title="SwiGLU 激活"
 	{offset}
 	{triggeredBy}
 	{trigger}
@@ -19,7 +19,7 @@
 	goTo="article-activation"
 >
 	<div class="activation-content">
-		对线性变换后的输出应用非线性变换以学习复杂模式。
+		使用 SiLU 门控机制（SwiGLU）对线性变换后的输出做非线性变换，控制信息通过程度。
 	</div></CommonPopover
 >
 

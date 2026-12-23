@@ -6,8 +6,7 @@
 		weightPopover,
 		tooltip,
 		attentionHeadIdx,
-		blockIdx,
-		isOnBlockTransition
+		blockIdx
 	} from '~/store';
 	import * as d3 from 'd3';
 	import { onMount, tick } from 'svelte';
@@ -85,11 +84,6 @@
 			...d,
 			from: `.block-steps.main ${d.from}`,
 			to: `.block-steps.main ${d.to}`
-		})),
-		nextAttention: backPaths.map((d) => ({
-			...d,
-			from: `.block-steps.next ${d.from}`,
-			to: `.block-steps.next ${d.to}`
 		}))
 	};
 
@@ -402,20 +396,10 @@
 			from: `.block-steps.main ${d.from}`,
 			to: `.block-steps.main ${d.to}`
 		})),
-		nextQkv: qkvPaths.map((d) => ({
-			...d,
-			from: `.block-steps.next ${d.from}`,
-			to: `.block-steps.next ${d.to}`
-		})),
 		attention: attentionPaths.map((d) => ({
 			...d,
 			from: `.block-steps.main ${d.from}`,
 			to: `.block-steps.main ${d.to}`
-		})),
-		nextAttention: attentionPaths.map((d) => ({
-			...d,
-			from: `.block-steps.next ${d.from}`,
-			to: `.block-steps.next ${d.to}`
 		})),
 		mlpUp: mlpUpPaths.map((d) => ({
 			...d,
@@ -427,19 +411,9 @@
 			from: `.block-steps.main ${d.from}`,
 			to: `.block-steps.main ${d.to}`
 		})),
-		nextMlpUp: mlpUpPaths.map((d) => ({
-			...d,
-			from: `.block-steps.next ${d.from}`,
-			to: `.block-steps.next ${d.to}`
-		})),
-		nextMlpDown: mlpDownPaths.map((d) => ({
-			...d,
-			from: `.block-steps.next ${d.from}`,
-			to: `.block-steps.next ${d.to}`
-		})),
 		'transformer-blocks': [
 			{
-				from: `.block-steps.${$isOnBlockTransition ? 'next' : 'main'} .mlp .column.out .vector`,
+				from: '.block-steps.main .mlp .column.out .vector',
 				to: '.transformer-blocks .column.final .vector',
 				gradientId: $blockIdx === $modelMeta.layer_num - 1 ? 'blue' : 'blue-white-blue',
 				opacity: $blockIdx === $modelMeta.layer_num - 1 ? MLP : TRANSFORMER_BLOCKS,
@@ -649,9 +623,11 @@
 		const elements = document?.querySelectorAll('.resize-watch');
 		elements.forEach((el) => resizeObserver.observe(el));
 
-		const transition = document?.querySelector('.transition-watch');
-
-		resizeObserver.observe(transition);
+		const unsubscribeBlockIdx = blockIdx.subscribe(async () => {
+			await tick();
+			drawPath();
+			drawResidualPath();
+		});
 
 		// redraw when data updated
 		const unsubscribeAttnIdx = attentionHeadIdx.subscribe(async (newIdx) => {
@@ -661,6 +637,7 @@
 		return () => {
 			resizeObserver.disconnect();
 			unsubscribeAttnIdx();
+			unsubscribeBlockIdx();
 		};
 	});
 

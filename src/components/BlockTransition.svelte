@@ -19,46 +19,32 @@
 	let resizeObserver: ResizeObserver;
 	let boundingPos = { left: 0, top: 0, width: 0 };
 
-	let duration = 800;
+	let reducedMotion =
+		typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	let duration = reducedMotion ? 0 : 300;
+	let swapDelay = reducedMotion ? 0 : 150;
 
-	const asyncUpdateBlockIdx = (timeout = duration) => {
-		setTimeout(() => {
+	let swapTimer: ReturnType<typeof setTimeout>;
+	let endTimer: ReturnType<typeof setTimeout>;
+
+	const animateBlockTransition = async () => {
+		const container = document.querySelector('.steps .blocks');
+		if (!container) return;
+
+		isOnBlockTransition.set(true);
+		await tick();
+		container.classList.add('animate-swap');
+		await tick();
+
+		clearTimeout(swapTimer);
+		clearTimeout(endTimer);
+
+		swapTimer = setTimeout(() => {
 			$blockIdx = $blockIdxTemp;
-		}, timeout);
-	};
+		}, swapDelay);
 
-	const animateForwardTransition = async ({ asyncTime } = {}) => {
-		const container = document.querySelector('.steps .blocks');
-		await tick();
-
-		isOnBlockTransition.set(true);
-		await tick();
-
-		container.classList.add('animate-forward');
-		await tick();
-
-		asyncUpdateBlockIdx(asyncTime);
-
-		setTimeout(() => {
-			container.classList.remove('animate-forward');
-			isOnBlockTransition.set(false);
-		}, duration);
-	};
-
-	const animateBackwardTransition = async ({ asyncTime } = {}) => {
-		const container = document.querySelector('.steps .blocks');
-		await tick();
-
-		isOnBlockTransition.set(true);
-		await tick();
-
-		container.classList.add('animate-backward');
-		await tick();
-
-		asyncUpdateBlockIdx(asyncTime);
-
-		setTimeout(() => {
-			container.classList.remove('animate-backward');
+		endTimer = setTimeout(() => {
+			container.classList.remove('animate-swap');
 			isOnBlockTransition.set(false);
 		}, duration);
 	};
@@ -67,44 +53,8 @@
 
 	blockIdxTemp.subscribe((newIdx) => {
 		if (newIdx === currentBlockIdx) return;
-
-		// 2->1
-		if (currentBlockIdx === 1 && newIdx === 0) {
-			animateBackwardTransition({ asyncTime: 0 });
-			currentBlockIdx = newIdx;
-			return;
-		}
-		//11->12
-		if (currentBlockIdx === $modelMeta.layer_num - 2 && newIdx === $modelMeta.layer_num - 1) {
-			animateForwardTransition({ asyncTime: 0 });
-			currentBlockIdx = newIdx;
-			return;
-		}
-
-		// 12->1
-		if (currentBlockIdx === $modelMeta.layer_num - 1 && newIdx === 0) {
-			animateForwardTransition();
-			currentBlockIdx = newIdx;
-			return;
-		}
-		// 1->12
-		if (newIdx === $modelMeta.layer_num - 1 && currentBlockIdx === 0) {
-			animateBackwardTransition();
-			currentBlockIdx = newIdx;
-			return;
-		}
-
-		if (newIdx > currentBlockIdx) {
-			animateForwardTransition();
-			currentBlockIdx = newIdx;
-			return;
-		}
-
-		if (newIdx < currentBlockIdx) {
-			animateBackwardTransition();
-			currentBlockIdx = newIdx;
-			return;
-		}
+		currentBlockIdx = newIdx;
+		animateBlockTransition();
 	});
 
 	// transformer block bounding
@@ -119,6 +69,7 @@
 					? document.querySelector('.step.transformer-blocks .content .column.final')
 					: document.querySelector('.step.transformer-blocks .content');
 
+			if (!embedding || !block) return;
 			const embeddingRect = embedding.getBoundingClientRect();
 			const blockRect = block.getBoundingClientRect();
 
@@ -135,6 +86,16 @@
 		});
 		const elements = document?.querySelectorAll('.resize-watch');
 		elements.forEach((el) => resizeObserver.observe(el));
+
+		const unsubscribeBlockIdx = blockIdx.subscribe(async () => {
+			await tick();
+			setPosition();
+		});
+
+		return () => {
+			resizeObserver?.disconnect();
+			unsubscribeBlockIdx();
+		};
 	});
 
 	const onClickNext = (e) => {
@@ -186,7 +147,7 @@
 	class:active={$isBoundingBoxActive}
 >
 	<TextbookTooltip id="blocks">
-		<span class="title-text">Transformer Block {$blockIdxTemp + 1}</span>
+		<span class="title-text">Transformer 模块 {$blockIdxTemp + 1}</span>
 	</TextbookTooltip>
 	<button
 		data-click="transformer-block-prev-btn"

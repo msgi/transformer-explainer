@@ -17,3 +17,10 @@ __pycache__
 params_output
 
 static/consent-form.pdf
+
+# Local model weights, legacy tokenizer cache, and task scratch artifacts
+static/model-qwen/*.onnx
+static/models/
+animation_opt/
+article_assets_update/
+qwen-poc/

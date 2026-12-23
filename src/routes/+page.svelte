@@ -13,11 +13,11 @@
 		temperature,
 		modelData,
 		modelSession,
+		modelMeta,
 		isFetchingModel,
-		selectedExampleIdx,
+		modelLoadProgress,
+		tokenizerReady,
 		isMobile,
-		isOnBlockTransition,
-		blockIdx,
 		isTextbookOpen,
 		userId
 	} from '~/store';
@@ -35,56 +35,59 @@
 	import * as ort from 'onnxruntime-web';
 
 	import { adjustTemperature, runModel, fakeRunWithCachedData } from '~/utils/data';
-	import { fetchAndMergeChunks } from '~/utils/fetchChunks';
+	import { fetchModelFile } from '~/utils/fetchModel';
+	import { loadTokenizer } from '~/utils/tokenizer';
 	import WeightPopovers from '~/components/WeightPopovers.svelte';
 	import { fade } from 'svelte/transition';
-	import { AutoTokenizer } from '@xenova/transformers';
-	import { ex0, ex1, ex2, ex3, ex4 } from '~/constants/examples';
+	import { qwen0 } from '~/constants/examples/qwen0';
 	import BlockTransition from '~/components/BlockTransition.svelte';
 	import QKV from '~/components/QKV.svelte';
 	import Textbook from '~/components/textbook/Textbook.svelte';
 
-	ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/';
+	ort.env.wasm.wasmPaths = `${base}/onnxruntime/`;
 	ort.env.logLevel = 'error';
+
+	const MODEL_URL = `${base}/model-qwen/qwen2.5-0.5b-instruct-vis-int8.onnx`;
 
 	let active = false;
 	let appStartTime = Date.now();
 
 	// fetch model
-	onMount(async () => {
-		const gpt2Tokenizer = await AutoTokenizer.from_pretrained('Xenova/gpt2');
-		active = true;
+	onMount(() => {
+		let unsubscribe: (() => void) | undefined;
 
-		const unsubscribe = subscribeInputs(gpt2Tokenizer);
+		(async () => {
+			const tokenizer = await loadTokenizer();
+			tokenizerReady.set(true);
+			active = true;
 
-		if (!$isMobile) {
-			await fetchModel();
-		}
+			unsubscribe = subscribeInputs(tokenizer);
 
-		return unsubscribe;
+			if (!$isMobile) {
+				await fetchModel();
+				// 模型就绪后，用真实模型重跑当前输入
+				runModel({
+					tokenizer,
+					input: $inputText.trim(),
+					temperature: $temperature,
+					sampling: $sampling
+				});
+			}
+		})();
+
+		return () => unsubscribe?.();
 	});
 
 	// Fetch model onnx
 	const fetchModel = async () => {
-		const chunkNum = 63; //TODO: move to model meta
-		const chunkUrls = Array(chunkNum)
-			.fill(0)
-			.map((d, i) => `${base}/model-v2/gpt2.onnx.part${i}`);
-
-		// Fetch from cache
-		const { hasCache, mergedArray } = await fetchAndMergeChunks(chunkUrls);
-
-		// Create a Blob from the merged array
-		const blob = new Blob([mergedArray], { type: 'application/octet-stream' });
-
-		// Create a URL for the Blob
-		const url = URL.createObjectURL(blob);
-
-		// Create ONNX session using the Blob URL
-		const session = await ort.InferenceSession.create(url, {
-			// logSeverityLevel: 0
+		const { hasCache, buffer } = await fetchModelFile(MODEL_URL, (progress: number) => {
+			modelLoadProgress.set(Math.round(progress * 100));
 		});
+		modelLoadProgress.set(100);
 
+		const session = await ort.InferenceSession.create(new Uint8Array(buffer), {
+			executionProviders: ['wasm']
+		});
 		modelSession.set(session);
 
 		isFetchingModel.set(false);
@@ -99,14 +102,11 @@
 	};
 
 	// Subscribe inputs
-	const cachedDataMap = [ex0, ex1, ex2, ex3, ex4];
 	const subscribeInputs = (tokenizer: PreTrainedTokenizer) => {
 		const runModelOrCache = () => {
 			if ($isFetchingModel || !$modelSession) {
-				const cachedData = cachedDataMap[$selectedExampleIdx];
-
 				fakeRunWithCachedData({
-					cachedData,
+					cachedData: qwen0,
 					tokenizer,
 					temperature: $temperature,
 					sampling: $sampling
@@ -183,7 +183,7 @@
 <div
 	class:active
 	class="main-section h-full w-full"
-	style={`--vector-height: ${$vectorHeight}px;--title-height: ${titleHeight}px;--content-height:${vizHeight - titleHeight}px;`}
+	style={`--vector-height: ${$vectorHeight}px;--title-height: ${titleHeight}px;--content-height:${vizHeight - titleHeight}px;--attention-head-num: ${$modelMeta.attention_head_num};`}
 >
 	{#if !!$expandedBlock.id}
 		<div
@@ -206,21 +206,11 @@
 		<div class="steps" class:expanded={!!$expandedBlock.id} bind:offsetHeight={vizHeight}>
 			<Embedding className="step" />
 			<div class="blocks relative">
-				<div class="block-steps main" class:initial={$blockIdx === 0}>
+				<div class="block-steps main">
 					<QKV className="step" />
 					<Attention className="step" />
 					<Mlp className="step" />
 				</div>
-				<div
-					class="block-steps next"
-					class:hide={!$isOnBlockTransition}
-					class:initial={$blockIdx === 0}
-				>
-					<QKV className="step" />
-					<Attention className="step" />
-					<Mlp className="step" />
-				</div>
-				<div class="transition-watch" class:hide={!$isOnBlockTransition}></div>
 			</div>
 			<SubsequentBlocks className="step" />
 			<LinearSoftmax className="step" />
@@ -247,7 +237,6 @@
 		position: relative;
 	}
 	.steps {
-		position: relative;
 		width: 100%;
 		height: 100%;
 		position: relative;
@@ -273,93 +262,36 @@
 				grid-template-columns: 0.5fr 2fr 1fr;
 			}
 			.block-steps.main {
-				transform-origin: 3rem center;
 				top: 0;
 				left: 0;
 			}
-			.block-steps.next {
-				transform-origin: right center;
-				justify-content: end;
-				top: 0;
-				right: 0;
-				pointer-events: none;
-			}
 
-			.transition-watch {
-				position: absolute;
-				top: 0;
-				left: 0;
-				height: 100%;
-				width: 100%;
-				pointer-events: none;
-			}
-
-			.hide {
-				display: none;
-			}
-			&.animate-forward {
-				.block-steps,
-				.transition-watch {
-					animation-duration: 800ms;
-					animation-timing-function: ease-in;
-				}
+			&.animate-swap {
 				.block-steps.main {
-					animation-name: collapse;
-					&.initial {
-						transform-origin: left center;
-					}
-				}
-				.block-steps.next {
-					animation-name: expand;
-				}
-				.transition-watch {
-					animation-name: width-collapse;
-				}
-			}
-
-			&.animate-backward {
-				.block-steps,
-				.transition-watch {
-					animation-duration: 800ms;
-					animation-timing-function: ease-in;
-				}
-				.block-steps.main {
-					animation-name: expand;
-					&.initial {
-						transform-origin: left center;
-					}
-				}
-				.block-steps.next {
-					animation-name: collapse;
-				}
-				.transition-watch {
-					animation-name: width-collapse;
+					animation: block-swap 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+					will-change: opacity;
 				}
 			}
 		}
 	}
-	@keyframes width-collapse {
+	@keyframes block-swap {
 		0% {
-			width: 100%;
+			opacity: 1;
+		}
+		45% {
+			opacity: 0;
+		}
+		55% {
+			opacity: 0;
 		}
 		100% {
-			width: 0%;
+			opacity: 1;
 		}
 	}
-	@keyframes expand {
-		0% {
-			transform: scaleX(0);
-		}
-		100% {
-			transform: scaleX(1);
-		}
-	}
-	@keyframes collapse {
-		0% {
-			transform: scaleX(1);
-		}
-		100% {
-			transform: scaleX(0);
+	@media (prefers-reduced-motion: reduce) {
+		.blocks :global(.block-steps) {
+			animation-duration: 1ms !important;
+			animation-delay: 0ms !important;
 		}
 	}
 
@@ -432,10 +364,10 @@
 		flex-shrink: 0;
 		justify-content: start;
 	}
-	:global(.cell.x1-12),
-	:global(.vector.x1-12),
-	:global(.sub-vector.x1-12) {
-		height: calc(var(--vector-height) / 12);
+	:global(.cell.x1-head),
+	:global(.vector.x1-head),
+	:global(.sub-vector.x1-head) {
+		height: calc(var(--vector-height) / var(--attention-head-num, 12));
 	}
 
 	:global(.cell.x3),
@@ -476,6 +408,8 @@
 		position: absolute;
 		left: -0.8rem;
 		transform: translateX(-100%);
+		width: max-content;
+		white-space: nowrap;
 	}
 	:global(.label.float-right) {
 		position: absolute;

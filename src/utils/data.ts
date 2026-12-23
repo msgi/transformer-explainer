@@ -7,6 +7,7 @@ import {
 	isModelRunning,
 	predictedToken,
 	modelSession,
+	modelMeta,
 	modelMetaMap
 } from '~/store';
 import { get } from 'svelte/store';
@@ -114,8 +115,8 @@ export const adjustTemperature = async ({
 };
 
 export const getTokenization = async (tokenizer: PreTrainedTokenizer, input: string) => {
-	const token_ids = tokenizer.encode(input);
-	const input_tokens = token_ids.map((id) => tokenizer.decode([id])).flat();
+	const token_ids = Array.from(tokenizer.encode(input), Number);
+	const input_tokens = token_ids.map((id) => String(tokenizer.decode([id])));
 
 	return {
 		token_ids,
@@ -123,16 +124,96 @@ export const getTokenization = async (tokenizer: PreTrainedTokenizer, input: str
 	};
 };
 
+const extractHeadMatrix = (
+	data: Float32Array,
+	offset: number,
+	len: number,
+	maskNegInf = false
+): number[][] => {
+	const rows: number[][] = new Array(len);
+	for (let r = 0; r < len; r++) {
+		const start = offset + r * len;
+		const row: number[] = new Array(len);
+		for (let c = 0; c < len; c++) {
+			const v = data[start + c];
+			row[c] = maskNegInf && v < -1e30 ? -Infinity : v;
+		}
+		rows[r] = row;
+	}
+	return rows;
+};
+
+const getQwenData = async (session: ort.InferenceSession, token_ids: number[]) => {
+	const meta = get(modelMeta);
+	const len = token_ids.length;
+	const layerNum = meta.layer_num;
+	const headNum = meta.attention_head_num;
+	const kvHeads = meta.kv_head_num ?? 1;
+	const headDim = meta.dimension / headNum;
+
+	const feeds: Record<string, ort.Tensor> = {
+		input_ids: new ort.Tensor('int64', BigInt64Array.from(token_ids, (x) => BigInt(x)), [1, len]),
+		attention_mask: new ort.Tensor('int64', new BigInt64Array(len).fill(1n), [1, len]),
+		position_ids: new ort.Tensor(
+			'int64',
+			BigInt64Array.from({ length: len }, (_, i) => BigInt(i)),
+			[1, len]
+		)
+	};
+	for (let i = 0; i < layerNum; i++) {
+		feeds[`past_key_values.${i}.key`] = new ort.Tensor('float32', new Float32Array(0), [
+			1,
+			kvHeads,
+			0,
+			headDim
+		]);
+		feeds[`past_key_values.${i}.value`] = new ort.Tensor('float32', new Float32Array(0), [
+			1,
+			kvHeads,
+			0,
+			headDim
+		]);
+	}
+
+	const results = await session.run(feeds);
+	const logits = Array.from(results['linear_output'].data as Float32Array);
+	const outputs: ModelData['outputs'] = {};
+	const headSize = len * len;
+	for (let i = 0; i < layerNum; i++) {
+		const raw = results[`layer_${i}_attn`].data as Float32Array;
+		const masked = results[`layer_${i}_attn_masked`].data as Float32Array;
+		const softmax = results[`layer_${i}_attn_softmax`].data as Float32Array;
+		for (let j = 0; j < headNum; j++) {
+			const offset = j * headSize;
+			outputs[`block_${i}_attn_head_${j}_attn`] = {
+				data: extractHeadMatrix(raw, offset, len)
+			};
+			outputs[`block_${i}_attn_head_${j}_attn_masked`] = {
+				data: extractHeadMatrix(masked, offset, len, true)
+			};
+			outputs[`block_${i}_attn_head_${j}_attn_dropout`] = {
+				data: extractHeadMatrix(softmax, offset, len)
+			};
+		}
+	}
+
+	return { logits, outputs };
+};
+
 export const getData = async (token_ids: number[]) => {
 	try {
-		// Convert token_ids to tensor
-		const inputTensor = new ort.Tensor('int64', token_ids, [1, token_ids.length]);
-
 		// Get the session from the store
 		const session = get(modelSession);
 		if (!session) {
 			throw new Error('Model session is not initialized.');
 		}
+
+		if (session.inputNames.includes('input_ids')) {
+			return await getQwenData(session, token_ids);
+		}
+
+		// Convert token_ids to tensor
+		const inputTensor = new ort.Tensor('int64', token_ids, [1, token_ids.length]);
 
 		// Prepare the feeds (inputs)
 		const feeds = { input: inputTensor };

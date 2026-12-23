@@ -289,8 +289,17 @@
 			.domain(qkColorScaleDomain)
 			.range(['white', theme.colors['purple'][700]])(d);
 	};
-	const maskedColorScale = (d, i) => {
-		return d3.scaleLinear().domain([-3, 3]).range(['white', theme.colors['purple'][700]])(d);
+	$: maskedColorScaleDomain = (() => {
+		const finite = masked.flat().filter((v) => Number.isFinite(v));
+		if (!finite.length) return [-3, 3];
+		const [min, max] = d3.extent(finite);
+		return min === max ? [min - 1, min + 1] : [min, max];
+	})();
+	$: maskedColorScale = (d, i) => {
+		return d3
+			.scaleLinear()
+			.domain(maskedColorScaleDomain)
+			.range(['white', theme.colors['purple'][700]])(d);
 	};
 	const softmaxColorScale = (d, i) => {
 		return d3.interpolate('white', theme.colors['purple'][700])(d);
@@ -426,9 +435,9 @@
 				<Katex math={'\\frac{QK^T}{\\sqrt{d_k}} + M'}></Katex>
 			</Tooltip>
 			<div class="color-scale">
-				<span class="val">-3.0</span>
+				<span class="val">{maskedColorScaleDomain[0]?.toFixed(1)}</span>
 				<div class="bar"></div>
-				<span class="val">3.0</span>
+				<span class="val">{maskedColorScaleDomain[1]?.toFixed(1)}</span>
 			</div>
 		</div>
 
@@ -494,7 +503,7 @@
 				<Katex math={'\\text{softmax}(\\frac{QK^T}{\\sqrt{d_k}} + M)'}></Katex>
 			</Tooltip>
 			<div class="color-scale">
-				<span class="val">-1.0</span>
+				<span class="val">0.0</span>
 				<div class="bar"></div>
 				<span class="val">1.0</span>
 			</div>

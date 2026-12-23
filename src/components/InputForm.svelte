@@ -12,6 +12,8 @@
 		expandedBlock,
 		selectedExampleIdx,
 		isLoaded,
+		tokenizerReady,
+		modelLoadProgress,
 		isOnAnimation,
 		isMobile,
 		weightPopover,
@@ -27,6 +29,7 @@
 	import Sampling from './Sampling.svelte';
 	import { completeCurrentAnimation } from '~/utils/animation';
 	import { textPages } from '~/utils/textbookPages';
+	import { countTokens } from '~/utils/tokenizer';
 
 	let inputRef: HTMLDivElement;
 	let predictRef: HTMLDivElement;
@@ -38,7 +41,7 @@
 	$: predictedTokenTemp = $predictedToken?.token || '';
 
 	const wordLimit = 12;
-	$: exceedLimit = inputTextTemp.split(' ').length >= wordLimit;
+	$: exceedLimit = $tokenizerReady && countTokens(inputTextTemp) > wordLimit;
 
 	// Text input
 	const onFocusInput = (e) => {
@@ -147,7 +150,7 @@
 				class:selectDisabled
 				class="select-button inline-flex shrink-0 items-center justify-center border border-s-0 border-gray-200 bg-white px-3 py-2 text-center text-xs font-medium text-gray-900 first:rounded-s-lg first:border-s last:rounded-e-lg"
 			>
-				Examples<ChevronDownOutline class="pointer-events-none h-4 w-4 text-gray-500" />
+				示例<ChevronDownOutline class="pointer-events-none h-4 w-4 text-gray-500" />
 			</button>
 			<Dropdown bind:open={dropdownOpen} class="example-dropdown">
 				{#each inputTextExample as text, index}
@@ -180,7 +183,7 @@
 						bind:this={inputRef}
 						contenteditable={!disabled}
 						class="text-box"
-						placeholder="Test your own input text"
+						placeholder="输入自定义中文提示词"
 						on:focus={onFocusInput}
 						on:input={onInput}
 						on:keydown={handleKeyDown}
@@ -211,13 +214,15 @@
 					<div class="loading"><LoadingDots /></div>
 				{/if}
 				{#if $isMobile}
-					<span class="helper-text"
-						>Try the examples. Please use a desktop computer to input GPT-2 prompts directly.</span
-					>
+					<span class="helper-text">请使用桌面电脑加载模型并输入中文提示词。</span>
 				{:else if $isLoaded && $isFetchingModel}
-					<span class="helper-text"
-						>Try the examples while GPT-2 model is being downloaded (600MB)</span
-					>
+					<span class="helper-text">
+						{#if $modelLoadProgress >= 100}
+							正在初始化 Qwen2.5-0.5B 推理引擎…
+						{:else}
+							正在加载 Qwen2.5-0.5B 模型（约 489MB）… {$modelLoadProgress}%
+						{/if}
+					</span>
 				{:else if exceedLimit}
 					<span class="helper-text">最多可以输入 {wordLimit} 个词元.</span>
 				{/if}

@@ -18,6 +18,7 @@
 	const visibleDimension = 15;
 
 	$: tokenLen = $tokens.length;
+	$: intermediateSize = $modelMeta.intermediate_size ?? $modelMeta.dimension * 4;
 
 	const mlpDownWeightData = Array(visibleDimension)
 		.fill(0)
@@ -331,7 +332,7 @@
 					{highlightRow}
 				/>
 			</div>
-			<div class="size">({tokenLen}, {$modelMeta.dimension * 4})</div>
+			<div class="size">({tokenLen}, {intermediateSize})</div>
 		</div>
 
 		<div class="operator">
@@ -357,7 +358,7 @@
 				/>
 			</div>
 
-			<div class="size">({$modelMeta.dimension * 4}, {$modelMeta.dimension})</div>
+			<div class="size">({intermediateSize}, {$modelMeta.dimension})</div>
 		</div>
 		<div class="operator"><div class="symbol plus px-3">+</div></div>
 		<div class="matrix flex flex-col items-center">
@@ -408,7 +409,7 @@
 				<Katex
 					displayMode
 					math={`
-	(Emb_{1,1}×W_{1,1} + \\cdots + Emb_{1,768}×W_{768,1})`}
+	(Emb_{1,1}×W_{1,1} + \\cdots + Emb_{1,${intermediateSize}}×W_{${intermediateSize},1})`}
 				/>
 			</span>
 			<span class="part2">
@@ -419,7 +420,7 @@
 			<Katex
 				displayMode
 				math={`
-	\\sum_{d=1}^{768} Emb_{id} \\cdot Weights_{dj} + Bias_j = Compressed_Emb{ij} 
+	\\sum_{d=1}^{${intermediateSize}} Emb_{id} \\cdot Weights_{dj} + Bias_j = Compressed_Emb{ij} 
 	`}
 			/>
 		</div>

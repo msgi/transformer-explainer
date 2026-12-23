@@ -29,6 +29,14 @@
 
 	const outputVectorColor = 'bg-purple-300';
 
+	$: headDim = $modelMeta.dimension / $modelMeta.attention_head_num;
+	$: kvHeadNum = $modelMeta.kv_head_num ?? $modelMeta.attention_head_num;
+	$: kvHeadIdx = $attentionHeadIdx % kvHeadNum;
+	$: kvLabel =
+		kvHeadNum < $modelMeta.attention_head_num
+			? `KV 头 ${kvHeadIdx + 1} / ${kvHeadNum}（GQA 共享）`
+			: `注意力头 ${$attentionHeadIdx + 1}`;
+
 	let isHovered = false;
 
 	function handleMouseEnter() {
@@ -75,53 +83,50 @@
 
 							{#each $tokens as token, index}
 								<div
-									class="head1 key cell x1-12 text-xs"
+									class="head1 key cell x1-head text-xs"
 									class:last={index === $tokens.length - 1}
 									class:active={$hoveredMatrixCell.col === index}
 								>
 									<span class="label float">{token}</span>
-									<div class={`vector x1-12 ${keyHeadVectorColor}`}></div>
+									<div class={`vector x1-head ${keyHeadVectorColor}`}></div>
 								</div>
 							{/each}
 							<Tooltip class="popover" triggeredBy={'.step.attention .key .cell'} placement="right"
-								>Key, Head {$attentionHeadIdx + 1}, vector({$modelMeta.dimension /
-									$modelMeta.attention_head_num})</Tooltip
+								>Key, {kvLabel}, vector({headDim})</Tooltip
 							>
 						</div>
 						<div class="column query">
 							<div class="head1 title"><TextbookTooltip id="qkv">Query</TextbookTooltip></div>
 							{#each $tokens as token, index}
 								<div
-									class="head1 cell x1-12 query text-xs"
+									class="head1 cell x1-head query text-xs"
 									class:last={index === $tokens.length - 1}
 									class:active={$hoveredMatrixCell.row === index}
 								>
 									<span class="label float">{token}</span>
-									<div class={`vector x1-12  ${queryHeadVectorColor}`}></div>
+									<div class={`vector x1-head ${queryHeadVectorColor}`}></div>
 								</div>
 							{/each}
 							<Tooltip
 								class="popover"
 								triggeredBy={'.step.attention .query .cell'}
 								placement="right"
-								>Query, Head {$attentionHeadIdx + 1}, vector({$modelMeta.dimension /
-									$modelMeta.attention_head_num})</Tooltip
+								>Query, Head {$attentionHeadIdx + 1}, vector({headDim})</Tooltip
 							>
 						</div>
 						<div class="column value">
 							<div class="head1 title"><TextbookTooltip id="qkv">Value</TextbookTooltip></div>
 							{#each $tokens as token, index}
-								<div class="head1 cell x1-12 text-xs" class:last={index === $tokens.length - 1}>
+								<div class="head1 cell x1-head text-xs" class:last={index === $tokens.length - 1}>
 									<span class="label float">{token}</span>
-									<div class={`vector x1-12 ${valHeadVectorColor}`}></div>
+									<div class={`vector x1-head ${valHeadVectorColor}`}></div>
 								</div>
 							{/each}
 							<Tooltip
 								class="popover"
 								triggeredBy={'.step.attention .value .cell'}
 								placement="right"
-								>Value, Head {$attentionHeadIdx + 1}, vector({$modelMeta.dimension /
-									$modelMeta.attention_head_num})</Tooltip
+								>Value, {kvLabel}, vector({headDim})</Tooltip
 							>
 						</div>
 					</div>
@@ -134,13 +139,12 @@
 								<TextbookTooltip id="output-concatenation">输出</TextbookTooltip>
 							</div>
 							{#each $tokens as token, index}
-								<div class="head1 cell x1-12" class:last={index === $tokens.length - 1}>
-									<div class={`vector x1-12 ${outputVectorColor}`}></div>
+								<div class="head1 cell x1-head" class:last={index === $tokens.length - 1}>
+									<div class={`vector x1-head ${outputVectorColor}`}></div>
 								</div>
 							{/each}
 							<Tooltip class="popover" triggeredBy={'.step.attention .out .cell'} placement="right"
-								>Attention Out, Head 1, vector({$modelMeta.dimension /
-									$modelMeta.attention_head_num})</Tooltip
+								>Attention Out, Head {$attentionHeadIdx + 1}, vector({headDim})</Tooltip
 							>
 						</div>
 					</div>
@@ -188,6 +192,7 @@
 				left: 50%;
 				transform: translateX(-50%);
 				font-size: 0.9rem;
+				white-space: nowrap;
 				transition: none;
 			}
 			&.query .title {
@@ -202,6 +207,9 @@
 			&.out .title {
 				color: theme('colors.purple.400');
 			}
+		}
+		.qkv .column {
+			gap: 0.75rem;
 		}
 		.content {
 			display: grid;

@@ -36,7 +36,7 @@
 				<!-- <svg>
 					<path d="M0,0 Q0,-16 30,-16"></path>
 				</svg> -->
-				<div class="guide-text gelu-text">GeLU</div>
+				<div class="guide-text gelu-text">SwiGLU</div>
 			</div>
 		{/if}
 	</div>
@@ -81,7 +81,7 @@
 					/> -->
 					<path d="M0,50 Q0,0 24,0"></path>
 				</svg>
-				<div class="guide-text ln-text">层归一化</div>
+				<div class="guide-text ln-text">RMSNorm</div>
 			</div>
 		{/if}
 	</div>

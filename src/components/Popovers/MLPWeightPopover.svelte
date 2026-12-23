@@ -17,6 +17,8 @@
 	// generate data
 	const visibleDimension = 15;
 
+	$: hiddenDim = $modelMeta.dimension;
+	$: intermediateSize = $modelMeta.intermediate_size ?? $modelMeta.dimension * 4;
 	$: tokenLen = $tokens.length;
 	$: embeddingData = Array(tokenLen)
 		.fill(0)
@@ -310,7 +312,7 @@
 	};
 </script>
 
-<WeightPopoverCard id="mlp-up" title={'MLP Expansion'} bind:isAnimationActive {timeline}>
+<WeightPopoverCard id="mlp-up" title={'MLP Expansion (SwiGLU)'} bind:isAnimationActive {timeline}>
 	<div class="mlp-weight-popover weight-popover-content flex items-center justify-start">
 		<div class="matrix flex flex-col items-center">
 			<div class="tokens" style={`gap:${tokenGap}px`}>
@@ -341,7 +343,7 @@
 		<div class="matrix flex flex-col items-center">
 			<div class="title flex items-center gap-1">
 				扩张权重<HelpPopover id="mlp-weights" 
-					>{`Projects embedding vectors to expanded latent space. \nParameters tha learned in training, fixed in prediction.`}</HelpPopover
+					>{`将嵌入向量投影到更高维的中间空间。\nQwen2.5 使用 SwiGLU：同时计算门控与上投影。\n这些参数在训练中学习获得，预测阶段保持固定。`}</HelpPopover
 				>
 			</div>
 			<div class="flex gap-0">
@@ -358,7 +360,7 @@
 				/>
 			</div>
 
-			<div class="size">({$modelMeta.dimension}, {$modelMeta.dimension * 4})</div>
+			<div class="size">({$modelMeta.dimension}, {intermediateSize})</div>
 		</div>
 		<div class="operator"><div class="symbol plus">+</div></div>
 		<div class="matrix flex flex-col items-center">
@@ -378,7 +380,7 @@
 				colorScale={weightColorScale}
 				highlightRow={highlightCol}
 			/>
-			<div class="size">({$modelMeta.dimension * 4})</div>
+			<div class="size">({intermediateSize})</div>
 		</div>
 		<div class="operator">
 			<div class="symbol equal px-2">=</div>
@@ -408,7 +410,7 @@
 					{highlightRow}
 				/>
 			</div>
-			<div class="size">({tokenLen}, {$modelMeta.dimension * 4})</div>
+			<div class="size">({tokenLen}, {intermediateSize})</div>
 		</div>
 	</div>
 	<div class="formula">
@@ -417,7 +419,7 @@
 				<Katex
 					displayMode
 					math={`
-	(Emb_{1,1}×W_{1,1} + \\cdots + Emb_{1,768}×W_{768,1})`}
+	(Emb_{1,1}×W_{1,1} + \\cdots + Emb_{1,${hiddenDim}}×W_{${hiddenDim},1})`}
 				/>
 			</span>
 			<span class="part2">
@@ -428,7 +430,7 @@
 			<Katex
 				displayMode
 				math={`
-	\\sum_{d=1}^{768} Emb_{id} \\cdot Weights_{dj} + Bias_j = Expanded{ij} 
+	\\sum_{d=1}^{${hiddenDim}} Emb_{id} \\cdot Weights_{dj} + Bias_j = Expanded{ij} 
 	`}
 			/>
 		</div>

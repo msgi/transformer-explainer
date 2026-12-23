@@ -3,6 +3,7 @@ import flowbitePlugin from 'flowbite/plugin';
 export default {
 	content: [
 		'./src/**/*.{html,js,svelte,ts}',
+		'!./src/constants/examples/**',
 		'./node_modules/flowbite-svelte/**/*.{html,js,svelte,ts}'
 	],
 

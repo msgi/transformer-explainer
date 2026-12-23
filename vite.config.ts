@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
 	plugins: [sveltekit()],
+	resolve: {
+		conditions: ['onnxruntime-web-use-extern-wasm']
+	},
 	css: {
 		preprocessorOptions: {
 			scss: {
@@ -14,6 +17,9 @@ export default defineConfig({
 		fs: {
 			// Allow serving files from one level up to the project root
 			allow: ['..']
+		},
+		watch: {
+			ignored: ['**/qwen-poc/**']
 		}
 	}
 });
