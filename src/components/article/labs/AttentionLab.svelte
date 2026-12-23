@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Katex from '~/utils/Katex.svelte';
 	import MatrixTable from './MatrixTable.svelte';
+	import AttentionStageAnim from './AttentionStageAnim.svelte';
 
 	type Mat = number[][];
 	type Head = {
@@ -149,9 +150,11 @@
 	<div class="lab-head">
 		<div>
 			<div class="lab-kicker">交互实验 · 手算多头注意力</div>
-			<h4>3 个词元 × 3 个注意力头：一步步算给你看</h4>
+			<h4>3 个词元 × 3 个注意力头：完整计算示例</h4>
 		</div>
-		<div class="dims-badge">d<sub>model</sub> = 2 · d<sub>k</sub> = 2 · √d<sub>k</sub> ≈ 1.414</div>
+		<div class="dims-badge">
+			<Katex math={'d_{\\mathrm{model}} = 2 \\cdot d_k = 2 \\cdot \\sqrt{d_k} \\approx 1.414'} />
+		</div>
 	</div>
 
 	<div class="input-strip">
@@ -193,6 +196,8 @@
 		<div class="stage-formula">
 			<Katex displayMode style="" math={STAGES[stage].formula} />
 		</div>
+
+		<AttentionStageAnim {stage} {headIdx} {causal} tokens={TOKENS} x={X} {head} {current} {allHeads} />
 
 		{#if stage === 0}
 			<div class="matrix-row">
@@ -357,6 +362,8 @@
 
 	.dims-badge {
 		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
 		padding: 0.25rem 0.55rem;
 		border-radius: 999px;
 		background: rgba(59, 130, 246, 0.1);
@@ -364,6 +371,11 @@
 		font-size: 0.74rem;
 		font-weight: 600;
 		white-space: nowrap;
+
+		:global(.katex) {
+			font-size: 1em;
+			line-height: 1;
+		}
 	}
 
 	.input-strip {

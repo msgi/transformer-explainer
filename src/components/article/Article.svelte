@@ -5,20 +5,25 @@
 	import RnnVsTransformer from './labs/RnnVsTransformer.svelte';
 	import AttentionLab from './labs/AttentionLab.svelte';
 	import BackpropLab from './labs/BackpropLab.svelte';
+	import SwiGluLab from './labs/SwiGluLab.svelte';
+	import EmbeddingLab from './labs/EmbeddingLab.svelte';
+	import BlockFlowLab from './labs/BlockFlowLab.svelte';
+	import RmsNormLab from './labs/RmsNormLab.svelte';
+	import SamplingLab from './labs/SamplingLab.svelte';
 </script>
 
 <div id="description">
 	<nav class="article-toc" aria-label="文章目录">
 		<span class="toc-title">本篇导览</span>
 		<a href="#why-attention">为什么是注意力</a>
-		<a href="#embedding">嵌入层</a>
-		<a href="#transformer-block">Transformer 模块</a>
+		<a href="#embedding">嵌入与 RoPE</a>
+		<a href="#block-flow">模块数据流</a>
 		<a href="#attention-lab">自注意力手算</a>
-		<a href="#article-activation">MLP</a>
-		<a href="#article-prob">输出概率</a>
+		<a href="#article-activation">SwiGLU MLP</a>
+		<a href="#sampling-lab">输出采样</a>
+		<a href="#article-ln">RMSNorm</a>
 		<a href="#training">训练流程</a>
 		<a href="#applications">应用生态</a>
-		<a href="#advanced">进阶特性</a>
 	</nav>
 	<div class="article-section" data-click="article-intro">
 		<h1>Transformer是什么?</h1>
@@ -74,6 +79,32 @@
 			驱动，该版本包含约 5 亿参数。尽管体积较小，但它采用了 RoPE、GQA、SwiGLU 与 RMSNorm 等当前主流大模型的关键架构组件，
 			非常适合理解基础概念。
 		</p>
+		<div class="beginner-box">
+			<div class="beginner-title">先看全貌：大模型如何生成下一个词元</div>
+			<p>
+				把 Transformer 想成一台“下一词元概率机”：它不会一次性写出整段回答，而是每次接收当前全部输入，经过一次前向计算，输出词表中每个词元成为下一个词的概率；选出一个词元后，把它接到输入末尾，再重复同样的过程。所谓“生成一段话”，本质上是这个循环执行了很多次。
+			</p>
+			<div class="overview-pipeline">
+				<span class="pipe-step">输入文本</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step">分词为词元 ID</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step">查表得到 896 维向量</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step accent">24 层 Transformer 模块</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step">最终 RMSNorm</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step accent">LM Head：151,936 个 logits</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step">softmax 概率</span>
+				<span class="pipe-arrow">→</span>
+				<span class="pipe-step pick">采样下一个词元</span>
+			</div>
+			<p class="beginner-loop">
+				<strong>循环箭头：</strong>新选出的词元会被追加到输入末尾，再回到第一步，直到生成结束符或达到长度上限。本页的动画与实验都围绕这条推理路径展开；模型如何被训练出来、如何微调，以及应用层如何检索资料，分别在后文的训练流程与应用章节说明。
+			</p>
+		</div>
 		<p>
 			虽然主流模型都采用“嵌入层 → 堆叠 Transformer 模块 → 输出概率层”的整体骨架，但具体组件在近几年的演进中已经形成多条技术路线：
 			GPT-3 代表经典的 MHA + LayerNorm + GELU + 学习式位置编码；Llama 3、Qwen2.5、Mistral 7B 与 Gemma 2 普遍采用
@@ -298,6 +329,9 @@
 			若要将提示词转换为嵌入向量，我们需要：1）对输入进行分词处理，2）获取词元嵌入，3）在注意力层通过 RoPE 编码位置信息。
 			接下来让我们逐步解析这些操作的具体实现。
 		</p>
+		<p>
+			<strong>一个便于理解的类比：</strong>词元像积木块，词元 ID 像储物柜编号，嵌入向量像每个词元对应的“语义坐标卡”。编号本身只是一个整数，不能直接做加减乘除；模型必须先用编号从嵌入表里取出坐标卡（向量），后续每一层运算才有连续的数值可以处理。
+		</p>
 		<div class="figure">
 			<img src="./article_assets/embedding.png" width="72%" />
 		</div>
@@ -316,6 +350,12 @@
 			所有词元的完整词汇表在模型训练前就已确定：Qwen2.5 的词汇表包含<code
 				>151,936</code
 			>个独立词元。将输入文本拆分为具有独立ID的词元后，我们便可从嵌入中获取其向量表征。
+		</p>
+		<p>
+			分词器采用子词（subword）方案，例如 BPE（Byte Pair Encoding）：它从高频字节或字符开始，反复把经常相邻出现的片段合并成一个词元。常见词可能一次切成一个词元，生僻词或专有名词会被拆成几个片段。拆得越细，词表越小但序列越长；词表越大，序列越短但嵌入矩阵越大。这也解释了为什么同一个中文词在不同模型里可能对应不同数量的词元。
+		</p>
+		<p>
+			词元 ID 只是词表里的序号，例如“今天”是第 10430 号、“去”是第 896 号，这个数字大小没有语义含义，也不能表示“今天”和“去”谁更相近。
 		</p>
 		<div class="compare-box">
 			<div class="compare-title">主流模型的词表规模</div>
@@ -337,6 +377,9 @@
 			Qwen2.5-0.5B-Instruct 将词汇表中的每个词元表示为896维向量；向量维度取决于具体模型。这些嵌入向量存储在<code
 				>(151,936, 896)</code
 			>形状的矩阵中，包含约1.36亿个参数！该庞大矩阵使模型能够为每个词元赋予语义信息。
+		</p>
+		<p>
+			取词元嵌入就是一次“按行号查表”：拿词元 ID 作为行索引，从 E 中取出对应的一行 896 维向量。它不需要逐元素乘法，几乎没有计算量；真正消耗算力的是后续 24 层模块中的矩阵乘法。向量里的每个数字本身没有固定的人类可读含义，是训练过程把语料中的共现规律压缩进这些方向与数值中。
 		</p>
 		<div class="compare-box">
 			<div class="compare-title">嵌入维度与权重绑定</div>
@@ -399,6 +442,13 @@
 			更一般地，采用 RoPE 的 Llama 3、Qwen2.5、Mistral 7B、Gemma 2 与 DeepSeek-V3 的最终词元嵌入都只来自词元嵌入查找表；位置旋转发生在每一层的注意力内部，因此同一个词元向量可以在不同上下文位置复用。
 		</p>
 	</div>
+	<div class="article-subsection" id="embedding-lab">
+		<h3>交互实验：分词、查表与 RoPE</h3>
+		<p>
+			下面用 7 个词元和 4 维向量演示文本进入模型前发生的事：先看分词器如何把句子切成词元并映射为 ID；再看如何按 ID 从嵌入矩阵中取出向量；最后观察 RoPE 如何根据位置旋转 Query 和 Key，让注意力分数只依赖两个词元之间的相对距离。实际模型是 896 维，这里缩小维度以便观察数值与方向。
+		</p>
+		<EmbeddingLab />
+	</div>
 
 	<div class="article-section" id="transformer-block" data-click="article-transformer-block">
 		<h2>Transformer 模块</h2>
@@ -410,6 +460,26 @@
 				>24</code
 			>个此类模块。
 		</p>
+		<p>
+			每个 Transformer 模块都由两个子层组成，结构完全重复但参数各自独立：
+			<strong>自注意力子层</strong>让同一序列里的词元互相交换信息，例如后面的词可以回看前面的词；
+			<strong>MLP 子层</strong>对每个词元自己的向量做非线性加工，不与其他位置混合。两个子层外面各有一条残差连接，计算顺序都是“先做 RMSNorm，再送入子层，最后加回输入”（Pre-Norm）。数据流可以概括为：
+		</p>
+		<div class="formula-box">
+			<div class="formula-label">一个 Transformer 模块（Pre-Norm 结构）</div>
+			<div class="formula-line">
+				<Katex
+					displayMode
+					math={`\\begin{aligned}
+					a &= x + \\mathrm{Attn}\\big(\\mathrm{RMSNorm}(x)\\big) \\\\
+					y &= a + \\mathrm{MLP}\\big(\\mathrm{RMSNorm}(a)\\big)
+					\\end{aligned}`}
+				/>
+			</div>
+			<div class="formula-desc">
+				其中 x、a、y 的形状都是“序列长度 × 896”。自注意力负责跨词元汇聚上下文，MLP 负责逐词元深加工；残差保证信息与梯度可以沿着主干直接向后传递。
+			</div>
+		</div>
 		<div class="compare-box">
 			<div class="compare-title">主流模型的层数与堆叠规模</div>
 			<p>
@@ -426,6 +496,19 @@
 			</p>
 			<p>
 				<strong>Gemma 2 / Mistral 7B：</strong>Gemma 2 的 9B 与 27B 版本分别为 42 层与 46 层；Mistral 7B 为 32 层、4,096 维。
+			</p>
+		</div>
+	</div>
+	<div class="article-subsection" id="block-flow">
+		<h3>交互实验：一个模块内部的数据流</h3>
+		<p>
+			理解堆叠架构的关键，是先看清“一层到底做了什么”。下面的动画把一个 Transformer 模块拆成总览、注意力子层、MLP 子层和 24 层堆叠四个视角。请重点观察三件事：每个子层前都有 RMSNorm；两个子层外都有残差相加；无论经过多少层，每个词元的向量维度始终保持 896。
+		</p>
+		<BlockFlowLab />
+		<div class="compare-box">
+			<div class="compare-title">为什么现代大模型普遍采用 Pre-Norm</div>
+			<p>
+				原始 Transformer 采用 Post-Norm（子层计算并加残差之后再归一化）。层数加深后，Pre-Norm（先归一化，再进入子层，残差路径保持恒等）更容易让梯度从深层顺畅传回浅层，训练更稳定，因此 Llama、Qwen、Mistral、Gemma 等现代 decoder-only 模型基本都采用 Pre-Norm。代价是主干上的数值尺度可能逐层累积，所以最终输出前还会再执行一次 RMSNorm。
 			</p>
 		</div>
 	</div>
@@ -668,6 +751,48 @@
 			其间通过 SiLU 门控机制控制信息通过程度。第一次线性变换将输入维度从 <code>896</code> 扩展到 <code>4864</code>，
 			最后再投影回原始尺寸 <code>896</code>，确保后续网络层接收维度一致的输入。与自注意力机制不同，MLP 会独立处理每个词元，将其从一种表征映射至另一种表征。
 		</p>
+
+		<h4 id="article-swiglu">SwiGLU 门控线性单元</h4>
+		<p>
+			经典 FFN 先做一次升维线性变换，再经过 ReLU 或 GELU 激活，最后用第二个矩阵降维。SwiGLU（Swish-Gated Linear Unit）在此基础上加入乘法门控：
+			输入同时进入门控分支与内容分支，门控分支经 SiLU 激活后与内容分支逐元素相乘，再由下投影矩阵混合回模型维度。Qwen2.5、Llama 3 与 Mistral 7B
+			都采用这一结构，且三个投影均不带偏置。
+		</p>
+		<div class="formula-box">
+			<div class="formula-label">SwiGLU 的数学公式</div>
+			<Katex
+				displayMode
+				math={`
+\\begin{aligned}
+\\sigma(z) &= \\frac{1}{1 + e^{-z}}, \\qquad \\mathrm{SiLU}(z) = z \\cdot \\sigma(z) = \\frac{z}{1 + e^{-z}} \\\\
+z_{\\mathrm{gate}} &= x W_{\\mathrm{gate}}, \\qquad z_{\\mathrm{up}} = x W_{\\mathrm{up}} \\\\
+h &= \\mathrm{SiLU}(z_{\\mathrm{gate}}) \\odot z_{\\mathrm{up}} \\\\
+y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x W_{\\mathrm{up}})\\big) W_{\\mathrm{down}}
+\\end{aligned}
+`}
+			/>
+			<p class="formula-desc">
+				在 Qwen2.5-0.5B 中，<code>x ∈ ℝ<sup>896</sup></code>，<code>z_gate、z_up、h ∈ ℝ<sup>4864</sup></code>，<code
+					>W_gate、W_up ∈ ℝ<sup>896×4864</sup></code
+				>，<code>W_down ∈ ℝ<sup>4864×896</sup></code>，<code>y ∈ ℝ<sup>896</sup></code>；<code>⊙</code>
+				表示逐元素相乘（Hadamard 积），三个投影均不带偏置。
+			</p>
+		</div>
+		<p>
+			门控分支 <code>x W_gate</code> 产生“通过权重”，内容分支 <code>x W_up</code> 产生候选内容。两者先各自升到 4864 维，然后计算
+			<code>h = SiLU(z_gate) ⊙ z_up</code>：每个隐藏维度 k 都用 <code>SiLU(z_gate,k)</code> 乘以
+			<code>z_up,k</code>。SiLU 在 0 附近平滑过渡，负值不会被直接截断为 0，而是保留一个接近 0 的负值，因此门控可以连续地放大、保留、削弱甚至反转某个通道。最后
+			<code>W_down</code> 把 4864 维隐藏表示混合并压回 896 维，得到这一层 MLP 的输出。
+		</p>
+		<p>
+			与“线性 → GELU/ReLU → 线性”的经典 FFN 相比，SwiGLU 通过相乘让两条线性投影交互，增强了非线性表达能力；代价是多出一个与 <code>W1</code>
+			同形状的门控矩阵。因此在隐藏维度相同的情况下，SwiGLU 的参数和计算量约为经典两层 FFN 的 1.5 倍。Qwen2.5-0.5B 每层 MLP
+			的参数量为 <code>3 × 896 × 4864 = 13,074,432</code>，24 层合计约 3.14 亿。与注意力层一样，MLP
+			对序列中的每个词元独立计算，再通过残差连接加回隐藏状态。
+		</p>
+
+		<SwiGluLab />
+
 		<div class="compare-box">
 			<div class="compare-title">主流 MLP / FFN 结构对比</div>
 			<p>
@@ -708,6 +833,9 @@
 			>维空间， 词汇表中的每个词元在此空间都对应一个称为<code>逻辑值</code
 			>的数值。由于任何词元都可能成为下一个词， 此过程让我们能够按可能性大小对这些词元进行排序。
 			随后我们应用softmax函数将逻辑值转换为总和为1的概率分布，从而基于似然程度采样下一个词元。
+		</p>
+		<p>
+			<strong>logits 不是概率：</strong>它可以是正数、负数，也没有总和为 1 的约束，只表示词元之间相对的“倾向分数”。softmax 用指数函数把所有 logits 变成正数再归一化，因此 logit 相差 1 并不会让概率相差 1，而是按指数比例放大。最终选中哪个词元，取决于下面的分布形态、过滤规则与采样方式，而不是只看原始分数的最大值。
 		</p>
 		<div class="compare-box">
 			<div class="compare-title">词表与输出层的规模对比</div>
@@ -780,6 +908,19 @@
 			每一步保留概率最高的 B 条候选序列，在扩展后重新筛选，通常比贪心更稳，但计算量随 B 增大，生成结果也可能更保守。当前主流对话模型更多使用温度 +
 			top-k / top-p 采样。
 		</p>
+		<p>
+			生成是一个循环：每次前向计算只产生一个位置的输出向量，经 LM Head 和 softmax 得到下一个词元的概率分布，选出词元后将其追加到输入序列末尾，再运行下一步。由于历史词元的 Key / Value 会被缓存（KV
+			Cache），后续步骤通常不需要重新计算整个前缀，只需为新加入的词元计算注意力，这也是推理速度远快于重新跑整段序列的原因。循环在采样到结束符（EOS）或达到
+			max_new_tokens 上限时停止。
+		</p>
+	</div>
+	<div class="article-subsection" id="sampling-lab">
+		<h3>交互实验：温度、Top-k / Top-p 与采样</h3>
+		<p>
+			下面的实验给出 6 个候选词及其 logits，可以拖动温度、Top-k、Top-p 滑块，观察概率如何变化、哪些候选被截断、最终如何用随机数落在累积概率区间里；也可以切换到温度对比，或观察贪心解码与
+			Beam Search 的保留路径差异。图中数值是便于手算的示例，不是本页 Qwen 模型的实时输出。
+		</p>
+		<SamplingLab />
 	</div>
 
 	<div class="article-section" id="training" data-click="article-training">
@@ -988,6 +1129,13 @@
 						math={`\\mu = \\frac{1}{d} \\sum_{i=1}^{d} x_i, \\quad \\sigma^2 = \\frac{1}{d} \\sum_{i=1}^{d} (x_i - \\mu)^2, \\quad \\mathrm{LayerNorm}(x)_i = \\frac{x_i - \\mu}{\\sqrt{\\sigma^2 + \\varepsilon}} \\gamma_i + \\beta_i`}
 					/>
 				</div>
+			</div>
+			<p>
+				<strong>用一句话记住它：</strong>把当前词元的 896 维向量整体除以它自己的“均方根”，让向量长度回到稳定范围，再乘上可学习的逐维缩放 γ。它不看其他词元，也不做减均值，因此实现比 LayerNorm 更简单。下面的动画把 4 维 toy 向量逐步展开，方便把公式里的每一步和具体数字对应起来。
+			</p>
+			<div class="article-subsection" id="rmsnorm-lab">
+				<h4>交互实验：RMSNorm 的逐步计算</h4>
+				<RmsNormLab />
 			</div>
 			<div class="compare-box">
 				<div class="compare-title">归一化方案的模型对比</div>
@@ -1457,6 +1605,82 @@
 		color: theme('colors.gray.700');
 	}
 
+	#description .beginner-box {
+		margin: 1.1rem 0 1.3rem;
+		padding: 0.85rem 1rem 0.8rem;
+		border: 1px solid rgba(124, 58, 237, 0.2);
+		border-radius: 0.6rem;
+		background: linear-gradient(135deg, rgba(245, 243, 255, 0.86), rgba(239, 246, 255, 0.7));
+		font-size: 0.88rem;
+		line-height: 1.7;
+		color: theme('colors.gray.600');
+	}
+
+	#description .beginner-box .beginner-title {
+		margin-bottom: 0.3rem;
+		font-size: 0.92rem;
+		font-weight: 700;
+		color: theme('colors.violet.700');
+	}
+
+	#description .beginner-box p {
+		margin: 0.3rem 0;
+	}
+
+	#description .overview-pipeline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: stretch;
+		gap: 0.28rem;
+		margin: 0.55rem 0 0.5rem;
+		padding: 0.5rem;
+		border-radius: 0.45rem;
+		background: rgba(255, 255, 255, 0.78);
+		border: 1px dashed rgba(124, 58, 237, 0.24);
+	}
+
+	#description .pipe-step {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.28rem 0.5rem;
+		border-radius: 0.36rem;
+		border: 1px solid theme('colors.gray.200');
+		background: #fff;
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1.35;
+		color: theme('colors.gray.600');
+
+		&.accent {
+			border-color: rgba(124, 58, 237, 0.36);
+			background: rgba(124, 58, 237, 0.08);
+			color: theme('colors.violet.700');
+		}
+
+		&.pick {
+			border-color: rgba(37, 99, 235, 0.36);
+			background: rgba(37, 99, 235, 0.09);
+			color: theme('colors.blue.700');
+		}
+	}
+
+	#description .pipe-arrow {
+		align-self: center;
+		font-size: 0.72rem;
+		color: theme('colors.violet.400');
+		font-weight: 700;
+	}
+
+	#description .beginner-loop {
+		margin: 0.35rem 0 0;
+		font-size: 0.82rem;
+		color: theme('colors.gray.600');
+
+		strong {
+			color: theme('colors.violet.700');
+		}
+	}
+
 	#description .rmsnorm-formula {
 		margin: 1rem 0 1.25rem;
 		padding: 0.85rem 1rem 0.75rem;
@@ -1497,6 +1721,7 @@
 	}
 
 	#description .article-section[id],
+	#description .article-subsection[id],
 	#description .article-subsection-l2[id] {
 		scroll-margin-top: 4.5rem;
 	}
