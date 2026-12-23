@@ -4,6 +4,8 @@
 
 本项目基于原版 [Transformer 解释器](https://github.com/poloclub/transformer-explainer)（MIT 许可证）改造：重构为本地 **ONNX Runtime Web + Qwen2.5-0.5B-Instruct（INT8 量化）** 推理版本，并补充了面向中文读者的图解内容与互动实验。
 
+![Qwen Transformer 界面截图](static/preview/screenshot.png)
+
 ## 主要特性
 
 - **真实模型本地推理**：使用 Qwen2.5-0.5B-Instruct 的 INT8 量化 ONNX 模型，通过 ONNX Runtime Web（WebAssembly）在浏览器本地运行，无需后端服务。
