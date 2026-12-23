@@ -4,7 +4,6 @@
 	import Katex from '~/utils/Katex.svelte';
 	import RnnVsTransformer from './labs/RnnVsTransformer.svelte';
 	import AttentionLab from './labs/AttentionLab.svelte';
-	import BackpropLab from './labs/BackpropLab.svelte';
 	import SwiGluLab from './labs/SwiGluLab.svelte';
 	import EmbeddingLab from './labs/EmbeddingLab.svelte';
 	import BlockFlowLab from './labs/BlockFlowLab.svelte';
@@ -22,7 +21,6 @@
 		<a href="#article-activation">SwiGLU MLP</a>
 		<a href="#sampling-lab">输出采样</a>
 		<a href="#article-ln">RMSNorm</a>
-		<a href="#training">训练流程</a>
 		<a href="#applications">应用生态</a>
 	</nav>
 	<div class="article-section" data-click="article-intro">
@@ -102,7 +100,7 @@
 				<span class="pipe-step pick">采样下一个词元</span>
 			</div>
 			<p class="beginner-loop">
-				<strong>循环箭头：</strong>新选出的词元会被追加到输入末尾，再回到第一步，直到生成结束符或达到长度上限。本页的动画与实验都围绕这条推理路径展开；模型如何被训练出来、如何微调，以及应用层如何检索资料，分别在后文的训练流程与应用章节说明。
+				<strong>循环箭头：</strong>新选出的词元会被追加到输入末尾，再回到第一步，直到生成结束符或达到长度上限。本页的动画与实验都围绕这条推理路径展开；应用层如何检索资料与编排任务，在后文的应用生态章节说明。
 			</p>
 		</div>
 		<p>
@@ -316,7 +314,7 @@
 			</table>
 		</div>
 		<p>
-			RNN、LSTM 与 Transformer 的逐步手算结构，可参考 Tom Yeh 的《AI by Hand》系列工作簿（MIT License），本页后续的三个互动实验也沿用了这种“把矩阵维度缩到最小、每步写清算式”的教学方式。
+			RNN、LSTM 与 Transformer 的逐步手算结构，可参考 Tom Yeh 的《AI by Hand》系列工作簿（MIT License），本页后续的多个互动实验也沿用了这种“把矩阵维度缩到最小、每步写清算式”的教学方式。
 		</p>
 	</div>
 
@@ -923,169 +921,11 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		<SamplingLab />
 	</div>
 
-	<div class="article-section" id="training" data-click="article-training">
-		<h2>模型是怎么训练出来的？</h2>
-		<p>
-			前面的章节都在回答“模型如何计算”，但模型一开始只是随机初始化的权重。要把随机权重变成会答题、会对话的模型，需要反复执行同一个循环：
-			<strong>前向传播</strong>得到预测，<strong>计算损失</strong>衡量预测与真实答案的差距，<strong>反向传播</strong>求出每个参数的梯度，再用<strong>梯度下降</strong>朝损失变小的方向更新参数。
-		</p>
-		<p>
-			下面用一个小到可以手算的网络（2 个输入 → 2 个 tanh 隐藏单元 → 1 个 sigmoid 输出）走完一整步训练。点击各步骤可以观察中间数值与梯度矩阵；在最后一步还可以切换学习率，看看步长如何影响下降效果。
-		</p>
-
-		<BackpropLab />
-
-		<div class="article-subsection-l2">
-			<h4>从单个样本到语言模型：损失函数与训练循环</h4>
-			<p>
-				小网络里的二分类交叉熵，推广到语言模型就是预测下一个词元的交叉熵。训练时把整句话右移一位作为目标，模型在每个位置输出整个词表上的概率分布，损失函数取真实下一个词元概率的负对数平均：
-			</p>
-			<div class="formula-box">
-				<div class="formula-label">自回归语言模型的训练目标</div>
-				<Katex
-					displayMode
-					style=""
-					math={`\\mathcal{L}(\\theta) = -\\frac{1}{T}\\sum_{t=1}^{T}\\log p_\\theta(x_t \\mid x_{<t})`}
-				/>
-				<p class="formula-desc">
-					由于当前词元只能看到前文（因果掩码），同一个 batch 中所有位置的预测可以一次并行算出；反向传播再沿着同样的计算图，把损失信号传回词嵌入、注意力投影、MLP 与输出层。
-				</p>
-			</div>
-			<div class="code-block">
-				<div class="code-caption">训练循环的最小骨架（PyTorch 风格）</div>
-				<pre><code>for batch in data_loader:
-    logits = model(batch.input_ids)             # 1. 前向传播
-    loss = cross_entropy(logits, batch.labels)  # 2. 计算损失
-    loss.backward()                             # 3. 反向传播求梯度
-    optimizer.step()                            # 4. 更新参数
-    optimizer.zero_grad()                       # 5. 清空梯度</code></pre>
-			</div>
-		</div>
-
-		<div class="article-subsection-l2">
-			<h4>工业级训练流水线：四个阶段</h4>
-			<div class="pipeline-grid">
-				<div class="pipeline-card">
-					<div class="pc-step">阶段 1 · 预训练</div>
-					<div class="pc-title">Pre-training</div>
-					<p>
-						在海量无标注文本上做下一词预测。Qwen2.5 系列最高使用 <strong>18 万亿 token</strong>
-						进行预训练，目标是让模型掌握语言规律、世界知识与基础推理能力。
-					</p>
-					<div class="pc-meta">损失：交叉熵 · 优化：AdamW + warmup/余弦衰减 · 并行：数据 / 张量 / 流水 / 专家并行</div>
-				</div>
-				<div class="pipeline-card">
-					<div class="pc-step">阶段 2 · 监督微调</div>
-					<div class="pc-title">SFT / Instruction Tuning</div>
-					<p>
-						用高质量的“指令 → 回答”对话数据继续训练，让模型学会遵循格式、角色与用户意图。损失只计算回答部分（对提示词位置做
-						mask）。Qwen2.5-0.5B-Instruct 就是在基座模型上完成指令微调后的对话版本。
-					</p>
-					<div class="pc-meta">数据：数万到数百万条对话 · 形式与基座一致，只是多了一个对话模板</div>
-				</div>
-				<div class="pipeline-card">
-					<div class="pc-step">阶段 3 · 偏好对齐</div>
-					<div class="pc-title">RLHF / DPO</div>
-					<p>
-						让模型输出与人类偏好一致：有益、诚实、无害，并降低有害内容与胡编乱造。RLHF 先训练奖励模型再用 PPO
-						优化策略；DPO 直接用“好回答 / 坏回答”偏好对优化语言模型，省去显式奖励模型。
-					</p>
-					<div class="pc-meta">目标：在保持能力的同时减少有害、谄媚与格式错误</div>
-				</div>
-				<div class="pipeline-card">
-					<div class="pc-step">阶段 4 · 推理与部署</div>
-					<div class="pc-title">Inference Optimization</div>
-					<p>
-						把训练好的权重变成能跑在产品里的服务：KV Cache 复用历史键值，GQA / MLA 压缩 KV 头，INT8/INT4
-						量化减少显存，蒸馏与剪枝降低规模，ONNX Runtime / vLLM / llama.cpp 负责执行。
-					</p>
-					<div class="pc-meta">本页可视化用 ONNX Runtime 在浏览器里本地运行该模型</div>
-				</div>
-			</div>
-			<div class="compare-box">
-				<div class="compare-title">为什么预训练这么昂贵？</div>
-				<p>
-					<strong>数据规模：</strong>Chinchilla 的经验结论是训练 token 数约为参数量的 20
-					倍时比较划算；但为了追求更强的通用能力，当前前沿模型往往会“过训练”更多 token。Qwen2.5-0.5B
-					用 18 万亿 token 训练一个 5 亿参数的模型，远高于 20 倍经验值，这使其在同尺寸模型中表现更稳。
-				</p>
-				<p>
-					<strong>算力与显存：</strong>一次前向 + 反向传播需要保存中间激活值，显存开销通常远大于单纯存放权重；因此大模型训练依赖
-					BF16 混合精度、梯度累积、激活重计算（gradient checkpointing）与多卡并行。
-				</p>
-				<p>
-					<strong>学习率与稳定性：</strong>学习率先 warmup 再余弦衰减；梯度裁剪、权重衰减（AdamW）、RMSNorm 和残差连接共同保证深层训练不发散。对于
-					0.5B 这样的小模型，研究者也常通过 LoRA 在消费级显卡上完成轻量微调。
-				</p>
-			</div>
-		</div>
-
-		<div class="article-subsection-l2">
-			<h4>参数高效微调：为什么不总是全量更新？</h4>
-			<p>
-				全量微调需要为所有参数保存梯度和优化器状态，显存开销约为权重本身的数倍。实际业务更常用
-				<strong>LoRA</strong>（Low-Rank Adaptation）：冻结原始权重 <code>W</code>，在旁边插入两个小矩阵
-				<code>B</code> 与 <code>A</code>，只训练它们的低秩乘积。
-			</p>
-			<div class="formula-box">
-				<div class="formula-label">LoRA 的低秩增量</div>
-				<Katex
-					displayMode
-					style=""
-					math={`W' = W + BA,\\quad B \\in \\mathbb{R}^{d \\times r},\\ A \\in \\mathbb{R}^{r \\times k},\\quad r \\ll \\min(d, k)`}
-				/>
-				<p class="formula-desc">
-					初始化时 B = 0，使训练起点与原始模型完全一致；通常 A 用随机高斯初始化。秩 r
-					常取 8～64，可只挂到 W<sub>q</sub> / W<sub>k</sub> / W<sub>v</sub> / W<sub>o</sub> 或同时挂到
-					MLP 投影上。推理时可以把 BA 合并回 W，不增加额外延迟。
-				</p>
-			</div>
-			<div class="table-scroll">
-				<table class="compare-table">
-					<thead>
-						<tr>
-							<th>微调方式</th>
-							<th>可训练参数</th>
-							<th>显存 / 成本</th>
-							<th>典型场景</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr>
-							<td>全量微调 Full FT</td>
-							<td>全部权重</td>
-							<td>最高，需保存完整梯度与优化器状态</td>
-							<td>持续预训练、领域分布大幅变化</td>
-						</tr>
-						<tr>
-							<td>LoRA</td>
-							<td>低秩增量 BA，通常占 0.1%～2%</td>
-							<td>中等，可用单张消费级 GPU</td>
-							<td>任务格式、风格、垂直领域适配</td>
-						</tr>
-						<tr>
-							<td>QLoRA</td>
-							<td>LoRA 增量 + 4-bit NF4 量化基座</td>
-							<td>显存约为 LoRA 的 1/3～1/4</td>
-							<td>单卡微调更大模型、显存受限</td>
-						</tr>
-						<tr>
-							<td>Prompt / Prefix Tuning</td>
-							<td>少量软提示向量</td>
-							<td>最低</td>
-							<td>快速实验、多任务共享同一基座</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-		</div>
-	</div>
-
 	<div class="article-section" id="advanced" data-click="article-advanced-features">
 		<h2>进阶架构特性</h2>
 
 		<p>
-			Transformer模型包含多项提升性能的进阶架构特性。这些特性虽然对模型整体表现至关重要，但对于理解架构核心概念并非首要因素。RMSNorm、Dropout与残差连接是Transformer模型中的关键组件，尤其在训练阶段发挥重要作用。RMSNorm能稳定训练过程并加速模型收敛；Dropout通过随机失活神经元防止过拟合；残差连接使梯度能够直接在网络中传播，有效缓解梯度消失问题。
+			Transformer模型包含多项提升性能的进阶架构特性。这些特性虽然对模型整体表现至关重要，但对于理解架构核心概念并非首要因素。RMSNorm、Dropout与残差连接是Transformer模型中的关键组件：RMSNorm 稳定数值尺度，Dropout 通过随机失活防止过拟合，残差连接让信息与梯度能够沿主干直接流动。
 		</p>
 		<div class="article-subsection" id="article-ln">
 			<h3>RMSNorm</h3>
@@ -1230,7 +1070,7 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 				<strong>Mistral AI.pdf（Umar Jamil，CC BY-NC 4.0）：</strong>滑动窗口注意力、感受野、Rolling Buffer Cache、pre-fill/chunking、稀疏 MoE。
 			</p>
 			<p>
-				<strong>BERT_Slides.pdf（Umar Jamil，CC BY-NC 4.0）：</strong>Encoder-only、MLM/NSP、BERT 与 GPT/LLaMA 的差异、微调任务。
+				<strong>BERT_Slides.pdf（Umar Jamil，CC BY-NC 4.0）：</strong>Encoder-only、MLM/NSP、BERT 与 GPT/LLaMA 的差异。
 			</p>
 			<p>
 				<strong>ML.pdf（Umar Jamil，CC BY-NC 4.0）：</strong>梯度显著性、特征可视化与语言模型可解释性方法。
@@ -1244,9 +1084,8 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 	<div class="article-section" id="applications" data-click="article-applications">
 		<h2>从模型到应用：大模型如何落地？</h2>
 		<p>
-			训练好一个基础模型只是起点。要让它在真实业务里可靠地完成任务，通常不需要每次都重新训练整个模型：先用提示工程明确任务，再用
-			RAG 接入外部知识，必要时用 LoRA / SFT 固化领域能力，少量事实错误可以通过模型编辑修正，复杂的多步任务则交给 Agent
-			编排工具完成。下面这张“应用技术地图”把常见路线放在同一张坐标里。
+			要让基础模型在真实业务里可靠地完成任务，不必改动模型权重：先用提示工程明确任务，再用 RAG
+			接入外部知识，少量事实错误可以通过模型编辑修正，复杂的多步任务则交给 Agent 编排工具完成。下面这张“应用技术地图”把常见路线放在同一张坐标里。
 		</p>
 
 		<div class="app-grid">
@@ -1257,7 +1096,7 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 					通过系统提示、角色设定、少样本示例（few-shot）、思维链（Chain-of-Thought）与输出格式约束，引导模型完成任务。Qwen2.5-0.5B-Instruct
 					等对话模型自带 ChatML 类模板，把 system / user / assistant 消息组织成模型熟悉的格式。
 				</p>
-				<div class="pc-meta">优点：零训练、迭代快 · 局限：受上下文长度限制，不能可靠记住大量私有知识</div>
+				<div class="pc-meta">优点：不改权重、迭代快 · 局限：受上下文长度限制，不能可靠记住大量私有知识</div>
 			</div>
 			<div class="app-card">
 				<div class="pc-step">技术 2 · 接入知识</div>
@@ -1268,15 +1107,7 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 				<div class="pc-meta">优点：知识实时更新、可溯源 · 局限：检索质量决定上限，需处理切块、召回与冲突</div>
 			</div>
 			<div class="app-card">
-				<div class="pc-step">技术 3 · 固化能力</div>
-				<div class="pc-title">SFT / LoRA 微调</div>
-				<p>
-					当提示词难以稳定约束格式、需要特定领域语气，或想把大模型能力蒸馏到更小的模型时，用 LoRA / QLoRA 做监督微调。冻结基座、只训练少量低秩参数，就能在消费级显卡上完成。
-				</p>
-				<div class="pc-meta">优点：行为稳定、可降低推理成本 · 局限：需要高质量数据与评测，会引入训练成本</div>
-			</div>
-			<div class="app-card">
-				<div class="pc-step">技术 4 · 局部纠错</div>
+				<div class="pc-step">技术 3 · 局部纠错</div>
 				<div class="pc-title">Model Editing 模型编辑</div>
 				<p>
 					ROME、MEMIT 等方法先定位存储某条事实的 FFN 层，再对权重做低秩更新，让模型把“A 是 B”改成新事实，而尽量不影响其他知识。它适合修正少量过时或错误事实，不适合大规模知识更新。
@@ -1284,7 +1115,7 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 				<div class="pc-meta">优点：单条事实更新快、不增加推理开销 · 局限：连续编辑可能相互干扰，需测副作用</div>
 			</div>
 			<div class="app-card">
-				<div class="pc-step">技术 5 · 多步任务</div>
+				<div class="pc-step">技术 4 · 多步任务</div>
 				<div class="pc-title">Agent 智能体</div>
 				<p>
 					把 LLM 当作规划与决策核心，配合工具调用（搜索、代码执行、数据库、浏览器）、记忆与校验器，在“计划 → 行动 → 观察 → 反思”的循环中完成多步任务。Function Calling 与 MCP
@@ -1321,13 +1152,6 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 						<td>企业私域问答、需要引用来源</td>
 					</tr>
 					<tr>
-						<td>LoRA / SFT</td>
-						<td>是（增量或全量）</td>
-						<td>需重新训练</td>
-						<td>标注数据 + GPU 训练 + 评测</td>
-						<td>固定风格、工具调用、领域适配、小模型蒸馏</td>
-					</tr>
-					<tr>
 						<td>Model Editing</td>
 						<td>局部修改</td>
 						<td>单条事实可快速更新</td>
@@ -1348,12 +1172,11 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		<div class="compare-box">
 			<div class="compare-title">选型顺序：从轻到重，先验证再投入</div>
 			<p>
-				<strong>第一步：</strong>能用 Prompt 解决就不要 RAG，能用 RAG 解决就不要微调。Prompt 与 RAG
-				的迭代周期以分钟计，而微调需要构造数据集、训练、回归评测。
+				<strong>第一步：</strong>能用 Prompt 解决就不要 RAG。Prompt 的迭代周期以分钟计，适合快速验证格式约束与少样本任务。
 			</p>
 			<p>
-				<strong>第二步：</strong>当问题集中在“不知道最新事实 / 不知道私有文档”时优先 RAG；当问题集中在“输出风格不稳定、工具调用格式总出错、推理成本太高”时再考虑
-				LoRA / SFT。
+				<strong>第二步：</strong>当问题集中在“不知道最新事实 / 不知道私有文档”时优先 RAG；当问题集中在多步操作、工具调用与流程编排时再考虑
+				Agent。
 			</p>
 			<p>
 				<strong>第三步：</strong>无论哪条路线，上线前都需要一套可复现的评测集（evals），覆盖准确率、引用正确性、拒答与安全；上线后记录输入输出、工具调用与人工反馈，持续定位失败案例。对
@@ -1364,22 +1187,22 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		<div class="compare-box">
 			<div class="compare-title">延伸阅读与资料来源（图解智能）</div>
 			<p>
-				<strong>Tom Yeh《AI by Hand》系列工作簿（MIT License）：</strong>Rnn.xlsx、Multihead_Attention.xlsx、Transformer_Full_Stack.xlsx、Backpropgation.xlsx。本页三个互动实验（RNN vs Transformer、迷你多头注意力、2→2→1 反向传播）的数学结构与手算流程均参考该系列。
+				<strong>Tom Yeh《AI by Hand》系列工作簿（MIT License）：</strong>Rnn.xlsx、Multihead_Attention.xlsx、Transformer_Full_Stack.xlsx。本页互动实验（RNN vs Transformer、迷你多头注意力等）的数学结构与手算流程均参考该系列。
 			</p>
 			<p>
-				<strong>《从零构建大模型》：</strong>从零实现分词、注意力、GPT 结构与训练循环，并介绍指令微调流程。
+				<strong>《从零构建大模型》：</strong>从零实现分词、注意力与 GPT 结构的入门读物。
 			</p>
 			<p>
-				<strong>《图解大模型：生成式AI原理与实战》：</strong>以图解方式串联 Transformer、训练流水线与生成式 AI 的应用实践。
+				<strong>《图解大模型：生成式AI原理与实战》：</strong>以图解方式串联 Transformer 与生成式 AI 的应用实践。
 			</p>
 			<p>
-				<strong>《大模型基础（完整版）》：</strong>系统梳理 Transformer、预训练、微调、RLHF、RAG、模型编辑与 Agent 等主题。
+				<strong>《大模型基础（完整版）》：</strong>系统梳理 Transformer、RAG、模型编辑与 Agent 等主题。
 			</p>
 			<p>
-				<strong>《动手学深度学习（PyTorch 版）》：</strong>反向传播、优化器、注意力机制与代码实现的入门教材。
+				<strong>《动手学深度学习（PyTorch 版）》：</strong>注意力机制与代码实现的入门教材。
 			</p>
 			<p>
-				<strong>《生成式人工智能》：</strong>生成模型的基本原理、提示与微调方法及应用案例。
+				<strong>《生成式人工智能》：</strong>生成模型的基本原理、提示与应用案例。
 			</p>
 			<p>
 				<strong>《麻省理工：深入理解深度学习》《线性代数的艺术》：</strong>分别从优化与泛化理论、矩阵几何直觉两个角度补充数学基础。
@@ -1796,41 +1619,6 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		color: theme('colors.gray.600');
 	}
 
-	#description .code-block {
-		margin: 1rem 0 1.25rem;
-		border-radius: 0.5rem;
-		overflow: hidden;
-		border: 1px solid #1e293b;
-		background: #0f172a;
-	}
-
-	#description .code-block .code-caption {
-		padding: 0.45rem 0.8rem;
-		font-size: 0.72rem;
-		line-height: 1.4;
-		color: #cbd5e1;
-		background: #1e293b;
-		border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-	}
-
-	#description .code-block pre {
-		margin: 0;
-		padding: 0.75rem 0.85rem;
-		overflow-x: auto;
-		background: #0f172a;
-	}
-
-	#description .code-block code {
-		display: block;
-		background: transparent;
-		color: #e2e8f0;
-		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-		font-size: 0.78rem;
-		line-height: 1.65;
-		white-space: pre;
-	}
-
-	#description .pipeline-grid,
 	#description .app-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1838,7 +1626,6 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		margin: 0.85rem 0 1.1rem;
 	}
 
-	#description .pipeline-card,
 	#description .app-card {
 		display: flex;
 		flex-direction: column;
@@ -1846,43 +1633,18 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		padding: 0.75rem 0.85rem;
 		border-radius: 0.55rem;
 		border: 1px solid theme('colors.gray.200');
+		border-top: 3px solid rgba(124, 58, 237, 0.32);
 		background: rgba(255, 255, 255, 0.9);
 		box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
 	}
 
-	#description .pipeline-card:nth-child(1) {
-		border-top: 3px solid theme('colors.blue.400');
-	}
-	#description .pipeline-card:nth-child(2) {
-		border-top: 3px solid theme('colors.purple.400');
-	}
-	#description .pipeline-card:nth-child(3) {
-		border-top: 3px solid theme('colors.emerald.400');
-	}
-	#description .pipeline-card:nth-child(4) {
-		border-top: 3px solid theme('colors.amber.400');
-	}
-
-	#description .app-card {
-		border-top: 3px solid rgba(124, 58, 237, 0.32);
-	}
-	#description .app-card:last-child {
-		grid-column: 1 / -1;
-	}
-
-	#description .pipeline-card .pc-step,
 	#description .app-card .pc-step {
 		font-size: 0.68rem;
 		font-weight: 700;
 		letter-spacing: 0.04em;
-		color: theme('colors.blue.600');
-	}
-
-	#description .app-card .pc-step {
 		color: theme('colors.purple.600');
 	}
 
-	#description .pipeline-card .pc-title,
 	#description .app-card .pc-title {
 		font-size: 0.94rem;
 		font-weight: 600;
@@ -1890,7 +1652,6 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		color: theme('colors.gray.800');
 	}
 
-	#description .pipeline-card p,
 	#description .app-card p {
 		margin: 0;
 		font-size: 0.82rem;
@@ -1898,7 +1659,6 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 		color: theme('colors.gray.600');
 	}
 
-	#description .pipeline-card .pc-meta,
 	#description .app-card .pc-meta {
 		margin-top: auto;
 		padding-top: 0.45rem;
@@ -1909,12 +1669,8 @@ y &= h W_{\\mathrm{down}} = \\big(\\mathrm{SiLU}(x W_{\\mathrm{gate}}) \\odot (x
 	}
 
 	@media (max-width: 720px) {
-		#description .pipeline-grid,
 		#description .app-grid {
 			grid-template-columns: 1fr;
-		}
-		#description .app-card:last-child {
-			grid-column: auto;
 		}
 	}
 </style>
