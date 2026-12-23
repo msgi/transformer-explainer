@@ -1,4 +1,4 @@
-import { writable, derived, readable } from 'svelte/store';
+import { writable, readable } from 'svelte/store';
 import * as ort from 'onnxruntime-web';
 import tailwindConfig from '../../tailwind.config';
 import resolveConfig from 'tailwindcss/resolveConfig';
@@ -48,28 +48,14 @@ export const predictedToken = writable<Probability>();
 export const tokens = writable<string[]>(qwen0?.tokens);
 export const tokenIds = writable<number[]>(qwen0?.tokenIds);
 
-export const modelMetaMap: Record<string, ModelMetaData> = {
-	qwen: {
-		layer_num: 24,
-		attention_head_num: 14,
-		dimension: 896,
-		intermediate_size: 4864,
-		kv_head_num: 2,
-		vocab_size: 151936,
-		model_name: 'Qwen2.5-0.5B-Instruct'
-	},
-	gpt2: {
-		layer_num: 12,
-		attention_head_num: 12,
-		dimension: 768,
-		intermediate_size: 3072,
-		kv_head_num: 12,
-		vocab_size: 50257,
-		chunkTotal: 63
-	},
-	'gpt2-medium': { layer_num: 24, attention_head_num: 16, dimension: 1024 },
-	'gpt2-large': { layer_num: 36, attention_head_num: 20, dimension: 1280 }
-};
+export const modelMeta = readable<ModelMetaData>({
+	layer_num: 24,
+	attention_head_num: 14,
+	dimension: 896,
+	intermediate_size: 4864,
+	kv_head_num: 2,
+	vocab_size: 151936
+});
 
 // selected token vector
 export const highlightedToken = writable<HighlightedToken>({
@@ -91,11 +77,6 @@ export const isExpandOrCollapseRunning = writable(false);
 // user input text
 export const inputText = writable(inputTextExample[initialExIdx]);
 // export const tokens = derived(inputText, ($inputText) => $inputText.trim().split(' '));
-
-// selected model and meta data
-const initialSelectedModel = 'qwen';
-export const selectedModel = writable(initialSelectedModel);
-export const modelMeta = derived(selectedModel, ($selectedModel) => modelMetaMap[$selectedModel]);
 
 // Temperature setting
 export const initialtTemperature = 0.8;
@@ -127,16 +108,6 @@ export const hoveredPath = writable();
 export const hoveredMatrixCell = writable({ row: null, col: null });
 export const weightPopover = writable();
 export const tooltip = writable();
-
-// export const isMobile = readable(detectDevice());
-
-// User identification
-export const userId = writable<string | null>(null);
-
-// function detectDevice() {
-// 	const userAgent = navigator.userAgent.toLowerCase();
-// 	return /android|iphone|ipad|ipod/i.test(userAgent);
-// }
 
 export const isMobile = readable(false, (set) => {
 	if (typeof window !== 'undefined') {

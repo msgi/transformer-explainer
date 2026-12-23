@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { temperature } from '~/store';
-	import HelpPopover from './common/HelpPopover.svelte';
 	import Slider from './common/Slider.svelte';
 	import TextbookTooltip from './common/TextbookTooltip.svelte';
 	import { removeFingerFromElements } from '~/utils/textbook';
@@ -36,9 +35,6 @@
 			<TextbookTooltip id="temperature">
 				<div>Temperature</div></TextbookTooltip
 			>
-			<!-- <HelpPopover id="temperature-help"  goTo="article-temperature">
-				{`Changes output \nprobability distribution \nand randomness \nof next token.`}
-			</HelpPopover> -->
 		</div>
 	</Slider>
 </div>

@@ -17,11 +17,9 @@ type ModelMetaData = {
 	layer_num: number;
 	attention_head_num: number;
 	dimension: number;
-	intermediate_size?: number;
-	chunkTotal?: number;
-	kv_head_num?: number;
-	vocab_size?: number;
-	model_name?: string;
+	intermediate_size: number;
+	kv_head_num: number;
+	vocab_size: number;
 };
 
 type HighlightedToken = {

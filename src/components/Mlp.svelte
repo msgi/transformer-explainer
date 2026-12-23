@@ -5,7 +5,6 @@
 	import OperationGroup from './OperationGroup.svelte';
 	import VectorCanvas from './common/VectorCanvas.svelte';
 	import { Tooltip } from 'flowbite-svelte';
-	import { onClickReadMore } from '~/utils/event';
 	import TextbookTooltip from '~/components/common/TextbookTooltip.svelte';
 
 	export let className: string | undefined = undefined;
@@ -27,7 +26,6 @@
 	}
 
 	let vectorHoverIdx: number | null = null;
-	$: intermediateSize = $modelMeta.intermediate_size ?? $modelMeta.dimension * 4;
 </script>
 
 <div class={classNames('mlp', 'mlpUp', 'mlpDown', className)} data-click="mlp-step">
@@ -91,7 +89,7 @@
 			</div>
 		</div>
 		<Tooltip triggeredBy={'.step.mlp .mlp-mid-column .cell'} class="popover" placement="right">
-			vector({intermediateSize})</Tooltip
+			vector({$modelMeta.intermediate_size})</Tooltip
 		>
 		<div class="layer mlpDown out-layer relative flex justify-between">
 			<div class="activation">

@@ -18,8 +18,7 @@
 		modelLoadProgress,
 		tokenizerReady,
 		isMobile,
-		isTextbookOpen,
-		userId
+		isTextbookOpen
 	} from '~/store';
 	import { PreTrainedTokenizer } from '@xenova/transformers';
 	import Sankey from '~/components/Sankey.svelte';
@@ -50,7 +49,6 @@
 	const MODEL_URL = `${base}/model-qwen/qwen2.5-0.5b-instruct-vis-int8.onnx`;
 
 	let active = false;
-	let appStartTime = Date.now();
 
 	// fetch model
 	onMount(() => {
@@ -80,7 +78,7 @@
 
 	// Fetch model onnx
 	const fetchModel = async () => {
-		const { hasCache, buffer } = await fetchModelFile(MODEL_URL, (progress: number) => {
+		const { buffer } = await fetchModelFile(MODEL_URL, (progress: number) => {
 			modelLoadProgress.set(Math.round(progress * 100));
 		});
 		modelLoadProgress.set(100);
@@ -91,14 +89,6 @@
 		modelSession.set(session);
 
 		isFetchingModel.set(false);
-
-		const loadTime = Date.now() - appStartTime;
-		window.dataLayer?.push({
-			event: `model-loaded`,
-			use_cache: hasCache,
-			load_time_ms: loadTime,
-			user_id: $userId
-		});
 	};
 
 	// Subscribe inputs

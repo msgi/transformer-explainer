@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Radio } from 'flowbite-svelte';
-	import { sampling, userId } from '~/store';
-	import HelpPopover from './common/HelpPopover.svelte';
+	import { sampling } from '~/store';
 	import Slider from './common/Slider.svelte';
 	import TextbookTooltip from './common/TextbookTooltip.svelte';
 	import { textPages } from '~/utils/textbookPages';
@@ -31,14 +30,6 @@
 				<TextbookTooltip id="sampling">
 					<div>Sampling</div></TextbookTooltip
 				>
-				<!-- <HelpPopover
-					id="sampling-help"
-					
-					goTo="article-sampling"
-					textbook="sampling"
-				>
-					{`Changes how next \ntoken is selected from \nprobability distribution.`}
-				</HelpPopover> -->
 			</div>
 			<div class="sampling-type-input flex">
 				<Radio
@@ -50,12 +41,7 @@
 						e.stopPropagation();
 					}}
 					on:change={(e) => {
-						e.target.checked && sampling.set({ type: 'top-k', value: 5 });
-						window.dataLayer?.push({
-							event: 'sampling-selected',
-							sampling_type: 'top-k',
-							user_id: $userId
-						});
+						if (e.target.checked) sampling.set({ type: 'top-k', value: 5 });
 					}}
 					checked={$sampling.type === 'top-k'}
 					{disabled}
@@ -71,12 +57,7 @@
 						e.stopPropagation();
 					}}
 					on:change={(e) => {
-						e.target.checked && sampling.set({ type: 'top-p', value: 0.5 });
-						window.dataLayer?.push({
-							event: 'sampling-selected',
-							sampling_type: 'top-p',
-							user_id: $userId
-						});
+						if (e.target.checked) sampling.set({ type: 'top-p', value: 0.5 });
 					}}
 					{disabled}
 					color="purple">Top-p</Radio

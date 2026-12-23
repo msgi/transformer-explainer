@@ -2,9 +2,24 @@
 	import tailwindConfig from '../../../tailwind.config';
 	import resolveConfig from 'tailwindcss/resolveConfig';
 	import Katex from '~/utils/Katex.svelte';
+	import RnnVsTransformer from './labs/RnnVsTransformer.svelte';
+	import AttentionLab from './labs/AttentionLab.svelte';
+	import BackpropLab from './labs/BackpropLab.svelte';
 </script>
 
 <div id="description">
+	<nav class="article-toc" aria-label="文章目录">
+		<span class="toc-title">本篇导览</span>
+		<a href="#why-attention">为什么是注意力</a>
+		<a href="#embedding">嵌入层</a>
+		<a href="#transformer-block">Transformer 模块</a>
+		<a href="#attention-lab">自注意力手算</a>
+		<a href="#article-activation">MLP</a>
+		<a href="#article-prob">输出概率</a>
+		<a href="#training">训练流程</a>
+		<a href="#applications">应用生态</a>
+		<a href="#advanced">进阶特性</a>
+	</nav>
 	<div class="article-section" data-click="article-intro">
 		<h1>Transformer是什么?</h1>
 
@@ -61,7 +76,7 @@
 		</p>
 		<p>
 			虽然主流模型都采用“嵌入层 → 堆叠 Transformer 模块 → 输出概率层”的整体骨架，但具体组件在近几年的演进中已经形成多条技术路线：
-			GPT-2 / GPT-3 代表经典的 MHA + LayerNorm + GELU + 学习式位置编码；Llama 3、Qwen2.5、Mistral 7B 与 Gemma 2 普遍采用
+			GPT-3 代表经典的 MHA + LayerNorm + GELU + 学习式位置编码；Llama 3、Qwen2.5、Mistral 7B 与 Gemma 2 普遍采用
 			RoPE、RMSNorm、门控 MLP 与 GQA；DeepSeek-V3 则进一步使用 MLA 压缩 KV Cache，并用 MoE 替换大部分稠密 MLP。
 			下表给出主流模型的总览，后文会在对应章节中展开对比（表中 Qwen2.5 指本解析器使用的 0.5B-Instruct）。
 		</p>
@@ -79,7 +94,7 @@
 				</thead>
 				<tbody>
 					<tr>
-						<td>GPT-2 / GPT-3</td>
+						<td>GPT-3</td>
 						<td>MHA</td>
 						<td>学习式绝对位置编码</td>
 						<td>LayerNorm</td>
@@ -162,7 +177,7 @@
 		<div class="compare-box">
 			<div class="compare-title">三大组件的主流实现差异</div>
 			<p>
-				<strong>嵌入层：</strong>GPT-2 / GPT-3 使用 50,257 词表、768 维（GPT-2 Small）以及学习式绝对位置编码；Llama 3
+				<strong>嵌入层：</strong>GPT-3 使用 50,257 词表、12,288 维（175B）以及学习式绝对位置编码；Llama 3
 				使用 128,256 词表和 4,096 维；Qwen2.5-0.5B 使用 151,936 词表和 896 维，并通过 RoPE 在注意力层注入位置。
 			</p>
 			<p>
@@ -197,6 +212,83 @@
 		</div>
 	</div>
 
+		<div class="article-section" id="why-attention" data-click="article-rnn">
+		<h2>从 RNN 到 Transformer：为什么是注意力？</h2>
+		<p>
+			在 2017 年之前，处理文本、语音等序列数据的主流方案是循环神经网络（RNN）。RNN 按时间步从左到右读取词元，每一步都把上一个隐藏状态
+			<code>h<sub>t-1</sub></code> 与当前输入 <code>x<sub>t</sub></code> 混合，得到新的隐藏状态
+			<code>h<sub>t</sub></code>。它天然契合序列顺序，却有两个难以绕开的瓶颈：
+		</p>
+		<ul>
+			<li>
+				<strong>串行依赖：</strong>第 t 步必须等第 t-1 步算完，整句话无法在时间维上并行；序列越长，训练和推理都越慢。
+			</li>
+			<li>
+				<strong>信息压缩瓶颈：</strong>句首信息要经过很多次递推才能传到句尾，每一步都可能丢失细节，梯度也容易消失或爆炸。LSTM 与
+				GRU 用门控机制缓解了遗忘问题，但没有消除串行计算。
+			</li>
+		</ul>
+		<p>
+			Transformer 换了一个思路：不再把历史压进一个隐藏状态，而是让每个位置的 Query 直接与所有前文位置的 Key
+			做点积，按相关性加权读取 Value。这样任意两个位置之间的信息路径长度变成 <strong>O(1)</strong>，整段序列也可以一次并行计算。
+			代价是注意力矩阵随序列长度呈 <strong>O(n²)</strong> 增长，长上下文推理还需要 KV Cache 缓存历史键值。
+		</p>
+
+		<RnnVsTransformer />
+
+		<div class="table-scroll">
+			<table class="compare-table">
+				<thead>
+					<tr>
+						<th>方式</th>
+						<th>计算方式</th>
+						<th>任意两位置路径</th>
+						<th>并行性</th>
+						<th>长程依赖</th>
+						<th>主要代价</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>RNN</td>
+						<td>按时间步递推 h<sub>t</sub> = f(Wx<sub>t</sub> + Uh<sub>t-1</sub>)</td>
+						<td>O(n) 次递推</td>
+						<td>时间维串行</td>
+						<td>易衰减 / 爆炸</td>
+						<td>长序列训练慢、难并行</td>
+					</tr>
+					<tr>
+						<td>LSTM / GRU</td>
+						<td>门控更新记忆单元</td>
+						<td>O(n) 次递推</td>
+						<td>时间维串行</td>
+						<td>比 RNN 好，仍受长度限制</td>
+						<td>结构复杂、串行瓶颈仍在</td>
+					</tr>
+					<tr>
+						<td>Transformer</td>
+						<td>QKᵀ 打分 + softmax 加权求和</td>
+						<td>O(1) 一次注意力</td>
+						<td>序列维可并行</td>
+						<td>直接交互，更长程</td>
+						<td>注意力 O(n²)、KV Cache 显存</td>
+					</tr>
+					<tr>
+						<td>线性 / 状态空间模型（Mamba 等）</td>
+						<td>线性递推或卷积形式</td>
+						<td>O(1) 状态传递</td>
+						<td>可并行扫描</td>
+						<td>长程建模较强</td>
+						<td>精确检索与上下文复制弱于注意力</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		<p>
+			RNN、LSTM 与 Transformer 的逐步手算结构，可参考 Tom Yeh 的《AI by Hand》系列工作簿（MIT License），本页后续的三个互动实验也沿用了这种“把矩阵维度缩到最小、每步写清算式”的教学方式。
+		</p>
+	</div>
+
 	<div class="article-section" id="embedding" data-click="article-embedding">
 		<h2>嵌入层</h2>
 		<p>
@@ -228,7 +320,7 @@
 		<div class="compare-box">
 			<div class="compare-title">主流模型的词表规模</div>
 			<p>
-				<strong>GPT-2 / GPT-3：</strong>50,257 个词元；<strong>Llama 3：</strong>128,256；<strong
+				<strong>GPT-3：</strong>50,257 个词元；<strong>Llama 3：</strong>128,256；<strong
 					>Qwen2.5：</strong
 				>151,936；<strong>DeepSeek-V3：</strong>129,280；<strong>Gemma 2：</strong>256,000；<strong
 					>Mistral 7B：</strong
@@ -249,7 +341,7 @@
 		<div class="compare-box">
 			<div class="compare-title">嵌入维度与权重绑定</div>
 			<p>
-				<strong>GPT-2 Small：</strong>768 维，输入嵌入与输出投影共享权重（weight tying）。
+				<strong>GPT-3 175B：</strong>12,288 维，词表 50,257。
 			</p>
 			<p>
 				<strong>Llama 3 8B：</strong>4,096 维，输入嵌入与 LM Head 使用独立矩阵。
@@ -273,8 +365,7 @@
 		<div class="compare-box">
 			<div class="compare-title">主流模型的位置编码方案</div>
 			<p>
-				<strong>GPT-2 / GPT-3：</strong>学习式绝对位置编码，直接与词元嵌入相加；GPT-2 的上下文长度为 1,024，GPT-3 为
-				2,048，超出训练长度的外推能力有限。
+				<strong>GPT-3：</strong>学习式绝对位置编码，直接与词元嵌入相加；上下文长度为 2,048，超出训练长度的外推能力有限。
 			</p>
 			<p>
 				<strong>Llama 3 / Qwen2.5 / Mistral 7B / Gemma 2：</strong>RoPE 在注意力计算中旋转 Query 和 Key，使点积自然依赖相对位置；Qwen2.5
@@ -302,14 +393,14 @@
 	<div class="article-subsection">
 		<h3>步骤四：最终嵌入</h3>
 		<p>
-			与 GPT-2 将词元编码与位置编码相加不同，Qwen2.5 的最终词元嵌入直接取自嵌入查找表，位置信息稍后由注意力层中的 RoPE 注入。这种融合方式同样能够同时表达词元语义与其在序列中的位置关系。
+			与 GPT-3 等使用学习式绝对位置编码的模型不同，Qwen2.5 的最终词元嵌入直接取自嵌入查找表，位置信息稍后由注意力层中的 RoPE 注入。这种融合方式同样能够同时表达词元语义与其在序列中的位置关系。
 		</p>
 		<p>
 			更一般地，采用 RoPE 的 Llama 3、Qwen2.5、Mistral 7B、Gemma 2 与 DeepSeek-V3 的最终词元嵌入都只来自词元嵌入查找表；位置旋转发生在每一层的注意力内部，因此同一个词元向量可以在不同上下文位置复用。
 		</p>
 	</div>
 
-	<div class="article-section" data-click="article-transformer-block">
+	<div class="article-section" id="transformer-block" data-click="article-transformer-block">
 		<h2>Transformer 模块</h2>
 
 		<p>
@@ -322,8 +413,7 @@
 		<div class="compare-box">
 			<div class="compare-title">主流模型的层数与堆叠规模</div>
 			<p>
-				<strong>GPT-2 / GPT-3：</strong>GPT-2 Small 为 12 层、768 维；GPT-3 175B 扩展到 96 层、12,288 维，但仍使用稠密
-				MLP 与 MHA。
+				<strong>GPT-3 175B：</strong>96 层、12,288 维，但仍使用稠密 MLP 与 MHA。
 			</p>
 			<p>
 				<strong>Llama 3：</strong>8B 为 32 层、4,096 维；70B 为 80 层、8,192 维，并配合 GQA 控制 KV Cache。
@@ -391,7 +481,7 @@
 			<div class="compare-box">
 				<div class="compare-title">QKV 投影方式的模型差异</div>
 				<p>
-					<strong>GPT-2 / GPT-3：</strong>每个注意力头使用独立的 Q、K、V 投影矩阵；MHA 中 K/V 头数与 Q 头数相同。
+					<strong>GPT-3：</strong>每个注意力头使用独立的 Q、K、V 投影矩阵；MHA 中 K/V 头数与 Q 头数相同。
 				</p>
 				<p>
 					<strong>Llama 3 / Qwen2.5：</strong>先对隐藏状态做标准 QKV 线性投影，再按头拆分；Qwen2.5
@@ -416,7 +506,7 @@
 			<div class="compare-box">
 				<div class="compare-title">注意力头组织的四种主流方案</div>
 				<p>
-					<strong>MHA（多头注意力）：</strong>GPT-2 / GPT-3 使用，每个 Query 头都有独立的 Key/Value
+					<strong>MHA（多头注意力）：</strong>GPT-3 使用，每个 Query 头都有独立的 Key/Value
 					头。表达最灵活，但 KV Cache 最大。
 				</p>
 				<p>
@@ -475,7 +565,7 @@
 			<div class="compare-box">
 				<div class="compare-title">掩码与上下文范围的模型差异</div>
 				<p>
-					<strong>标准因果掩码：</strong>GPT-2 / GPT-3、Llama 3、Qwen2.5 与 DeepSeek-V3
+					<strong>标准因果掩码：</strong>GPT-3、Llama 3、Qwen2.5 与 DeepSeek-V3
 					都使用下三角因果掩码。Qwen2.5-0.5B 支持 32,768 上下文，注意力计算仍是完整因果注意力。
 				</p>
 				<p>
@@ -515,6 +605,14 @@
 					7,168 维；其 K/V 以低秩潜向量缓存，降低长序列显存占用。
 				</p>
 			</div>
+		</div>
+		<div class="article-subsection-l2" id="attention-lab">
+			<h4>动手实验：手算一个迷你多头注意力</h4>
+			<p>
+				上面的图展示了真实模型里的矩阵形状。为了看清每一步究竟在算什么，下面把维度缩到最小：3 个词元、每个 2 维、3
+				个注意力头。依次点击六个步骤，可以看到 QKV 投影、缩放点积、因果掩码、Softmax、加权求和与多头拼接的完整过程；切换注意力头或关闭因果掩码，所有矩阵都会实时重算。
+			</p>
+			<AttentionLab />
 		</div>
 		<div class="article-subsection-l2">
 			<h4>推理加速：KV Cache 与滑动窗口</h4>
@@ -573,7 +671,7 @@
 		<div class="compare-box">
 			<div class="compare-title">主流 MLP / FFN 结构对比</div>
 			<p>
-				<strong>GPT-2 / GPT-3：</strong>使用 GELU 激活的稠密 FFN，中间维度通常为隐藏维度的 4 倍；GPT-3 175B 的
+				<strong>GPT-3：</strong>使用 GELU 激活的稠密 FFN，中间维度通常为隐藏维度的 4 倍；GPT-3 175B 的
 				d_ff 为 49,152，每个词元都会经过全部 FFN 参数。
 			</p>
 			<p>
@@ -614,8 +712,7 @@
 		<div class="compare-box">
 			<div class="compare-title">词表与输出层的规模对比</div>
 			<p>
-				<strong>GPT-2 / GPT-3：</strong>50,257 维 logits；GPT-2 与输入嵌入共享输出矩阵。<strong>Llama 3：</strong
-				>128,256 维，输出投影独立。
+				<strong>GPT-3：</strong>50,257 维 logits。<strong>Llama 3：</strong>128,256 维，输出投影独立。
 			</p>
 			<p>
 				<strong>Qwen2.5-0.5B：</strong>151,936 维，输出投影与输入嵌入共享权重，约 1.36 亿参数的嵌入矩阵复用作输出层。<strong
@@ -685,7 +782,165 @@
 		</p>
 	</div>
 
-	<div class="article-section" data-click="article-advanced-features">
+	<div class="article-section" id="training" data-click="article-training">
+		<h2>模型是怎么训练出来的？</h2>
+		<p>
+			前面的章节都在回答“模型如何计算”，但模型一开始只是随机初始化的权重。要把随机权重变成会答题、会对话的模型，需要反复执行同一个循环：
+			<strong>前向传播</strong>得到预测，<strong>计算损失</strong>衡量预测与真实答案的差距，<strong>反向传播</strong>求出每个参数的梯度，再用<strong>梯度下降</strong>朝损失变小的方向更新参数。
+		</p>
+		<p>
+			下面用一个小到可以手算的网络（2 个输入 → 2 个 tanh 隐藏单元 → 1 个 sigmoid 输出）走完一整步训练。点击各步骤可以观察中间数值与梯度矩阵；在最后一步还可以切换学习率，看看步长如何影响下降效果。
+		</p>
+
+		<BackpropLab />
+
+		<div class="article-subsection-l2">
+			<h4>从单个样本到语言模型：损失函数与训练循环</h4>
+			<p>
+				小网络里的二分类交叉熵，推广到语言模型就是预测下一个词元的交叉熵。训练时把整句话右移一位作为目标，模型在每个位置输出整个词表上的概率分布，损失函数取真实下一个词元概率的负对数平均：
+			</p>
+			<div class="formula-box">
+				<div class="formula-label">自回归语言模型的训练目标</div>
+				<Katex
+					displayMode
+					style=""
+					math={`\\mathcal{L}(\\theta) = -\\frac{1}{T}\\sum_{t=1}^{T}\\log p_\\theta(x_t \\mid x_{<t})`}
+				/>
+				<p class="formula-desc">
+					由于当前词元只能看到前文（因果掩码），同一个 batch 中所有位置的预测可以一次并行算出；反向传播再沿着同样的计算图，把损失信号传回词嵌入、注意力投影、MLP 与输出层。
+				</p>
+			</div>
+			<div class="code-block">
+				<div class="code-caption">训练循环的最小骨架（PyTorch 风格）</div>
+				<pre><code>for batch in data_loader:
+    logits = model(batch.input_ids)             # 1. 前向传播
+    loss = cross_entropy(logits, batch.labels)  # 2. 计算损失
+    loss.backward()                             # 3. 反向传播求梯度
+    optimizer.step()                            # 4. 更新参数
+    optimizer.zero_grad()                       # 5. 清空梯度</code></pre>
+			</div>
+		</div>
+
+		<div class="article-subsection-l2">
+			<h4>工业级训练流水线：四个阶段</h4>
+			<div class="pipeline-grid">
+				<div class="pipeline-card">
+					<div class="pc-step">阶段 1 · 预训练</div>
+					<div class="pc-title">Pre-training</div>
+					<p>
+						在海量无标注文本上做下一词预测。Qwen2.5 系列最高使用 <strong>18 万亿 token</strong>
+						进行预训练，目标是让模型掌握语言规律、世界知识与基础推理能力。
+					</p>
+					<div class="pc-meta">损失：交叉熵 · 优化：AdamW + warmup/余弦衰减 · 并行：数据 / 张量 / 流水 / 专家并行</div>
+				</div>
+				<div class="pipeline-card">
+					<div class="pc-step">阶段 2 · 监督微调</div>
+					<div class="pc-title">SFT / Instruction Tuning</div>
+					<p>
+						用高质量的“指令 → 回答”对话数据继续训练，让模型学会遵循格式、角色与用户意图。损失只计算回答部分（对提示词位置做
+						mask）。Qwen2.5-0.5B-Instruct 就是在基座模型上完成指令微调后的对话版本。
+					</p>
+					<div class="pc-meta">数据：数万到数百万条对话 · 形式与基座一致，只是多了一个对话模板</div>
+				</div>
+				<div class="pipeline-card">
+					<div class="pc-step">阶段 3 · 偏好对齐</div>
+					<div class="pc-title">RLHF / DPO</div>
+					<p>
+						让模型输出与人类偏好一致：有益、诚实、无害，并降低有害内容与胡编乱造。RLHF 先训练奖励模型再用 PPO
+						优化策略；DPO 直接用“好回答 / 坏回答”偏好对优化语言模型，省去显式奖励模型。
+					</p>
+					<div class="pc-meta">目标：在保持能力的同时减少有害、谄媚与格式错误</div>
+				</div>
+				<div class="pipeline-card">
+					<div class="pc-step">阶段 4 · 推理与部署</div>
+					<div class="pc-title">Inference Optimization</div>
+					<p>
+						把训练好的权重变成能跑在产品里的服务：KV Cache 复用历史键值，GQA / MLA 压缩 KV 头，INT8/INT4
+						量化减少显存，蒸馏与剪枝降低规模，ONNX Runtime / vLLM / llama.cpp 负责执行。
+					</p>
+					<div class="pc-meta">本页可视化用 ONNX Runtime 在浏览器里本地运行该模型</div>
+				</div>
+			</div>
+			<div class="compare-box">
+				<div class="compare-title">为什么预训练这么昂贵？</div>
+				<p>
+					<strong>数据规模：</strong>Chinchilla 的经验结论是训练 token 数约为参数量的 20
+					倍时比较划算；但为了追求更强的通用能力，当前前沿模型往往会“过训练”更多 token。Qwen2.5-0.5B
+					用 18 万亿 token 训练一个 5 亿参数的模型，远高于 20 倍经验值，这使其在同尺寸模型中表现更稳。
+				</p>
+				<p>
+					<strong>算力与显存：</strong>一次前向 + 反向传播需要保存中间激活值，显存开销通常远大于单纯存放权重；因此大模型训练依赖
+					BF16 混合精度、梯度累积、激活重计算（gradient checkpointing）与多卡并行。
+				</p>
+				<p>
+					<strong>学习率与稳定性：</strong>学习率先 warmup 再余弦衰减；梯度裁剪、权重衰减（AdamW）、RMSNorm 和残差连接共同保证深层训练不发散。对于
+					0.5B 这样的小模型，研究者也常通过 LoRA 在消费级显卡上完成轻量微调。
+				</p>
+			</div>
+		</div>
+
+		<div class="article-subsection-l2">
+			<h4>参数高效微调：为什么不总是全量更新？</h4>
+			<p>
+				全量微调需要为所有参数保存梯度和优化器状态，显存开销约为权重本身的数倍。实际业务更常用
+				<strong>LoRA</strong>（Low-Rank Adaptation）：冻结原始权重 <code>W</code>，在旁边插入两个小矩阵
+				<code>B</code> 与 <code>A</code>，只训练它们的低秩乘积。
+			</p>
+			<div class="formula-box">
+				<div class="formula-label">LoRA 的低秩增量</div>
+				<Katex
+					displayMode
+					style=""
+					math={`W' = W + BA,\\quad B \\in \\mathbb{R}^{d \\times r},\\ A \\in \\mathbb{R}^{r \\times k},\\quad r \\ll \\min(d, k)`}
+				/>
+				<p class="formula-desc">
+					初始化时 B = 0，使训练起点与原始模型完全一致；通常 A 用随机高斯初始化。秩 r
+					常取 8～64，可只挂到 W<sub>q</sub> / W<sub>k</sub> / W<sub>v</sub> / W<sub>o</sub> 或同时挂到
+					MLP 投影上。推理时可以把 BA 合并回 W，不增加额外延迟。
+				</p>
+			</div>
+			<div class="table-scroll">
+				<table class="compare-table">
+					<thead>
+						<tr>
+							<th>微调方式</th>
+							<th>可训练参数</th>
+							<th>显存 / 成本</th>
+							<th>典型场景</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>全量微调 Full FT</td>
+							<td>全部权重</td>
+							<td>最高，需保存完整梯度与优化器状态</td>
+							<td>持续预训练、领域分布大幅变化</td>
+						</tr>
+						<tr>
+							<td>LoRA</td>
+							<td>低秩增量 BA，通常占 0.1%～2%</td>
+							<td>中等，可用单张消费级 GPU</td>
+							<td>任务格式、风格、垂直领域适配</td>
+						</tr>
+						<tr>
+							<td>QLoRA</td>
+							<td>LoRA 增量 + 4-bit NF4 量化基座</td>
+							<td>显存约为 LoRA 的 1/3～1/4</td>
+							<td>单卡微调更大模型、显存受限</td>
+						</tr>
+						<tr>
+							<td>Prompt / Prefix Tuning</td>
+							<td>少量软提示向量</td>
+							<td>最低</td>
+							<td>快速实验、多任务共享同一基座</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<div class="article-section" id="advanced" data-click="article-advanced-features">
 		<h2>进阶架构特性</h2>
 
 		<p>
@@ -695,7 +950,7 @@
 			<h3>RMSNorm</h3>
 
 			<p>
-				RMSNorm 是层归一化的一种变体，有助于稳定训练过程并提升收敛效率。它与标准层归一化的区别在于不减去均值，而是按输入向量的均方根（Root Mean Square）进行缩放，在稳定数值的同时减少计算开销。在每个Transformer模块中，RMSNorm会执行两次：一次在自注意力机制前，另一次在MLP层前；最终输出层前还会再执行一次。
+				RMSNorm（Root Mean Square Layer Normalization，均方根层归一化）是层归一化的一种变体，有助于稳定训练过程并提升收敛效率。它与标准层归一化的区别在于不减去均值，而是按输入向量的均方根（Root Mean Square）进行缩放，在稳定数值的同时减少计算开销。在每个Transformer模块中，RMSNorm会执行两次：一次在自注意力机制前，另一次在MLP层前；最终输出层前还会再执行一次。
 			</p>
 			<div class="figure">
 				<img src="./article_assets/rmsnorm.png" width="94%" alt="RMSNorm 计算流程" />
@@ -737,7 +992,7 @@
 			<div class="compare-box">
 				<div class="compare-title">归一化方案的模型对比</div>
 				<p>
-					<strong>GPT-2 / GPT-3：</strong>使用标准 LayerNorm，同时减去均值并除以标准差，作用于每个词元的隐藏向量。
+					<strong>GPT-3：</strong>使用标准 LayerNorm，同时减去均值并除以标准差，作用于每个词元的隐藏向量。
 				</p>
 				<p>
 					<strong>Llama 3 / Qwen2.5 / Mistral 7B / DeepSeek-V3：</strong>使用 RMSNorm，只按均方根缩放，不计算均值，计算更简洁；Qwen2.5-0.5B
@@ -748,7 +1003,7 @@
 					为 46 层）的训练。
 				</p>
 				<p>
-					<strong>布局：</strong>原始 Transformer（2017）使用 Post-Norm；GPT-2 之后的主流 decoder-only 模型大多采用
+					<strong>布局：</strong>原始 Transformer（2017）使用 Post-Norm；现代主流 decoder-only 模型大多采用
 					Pre-Norm，使深层梯度传播更稳定。
 				</p>
 			</div>
@@ -765,7 +1020,7 @@
 					<strong>原始 Transformer（2017）：</strong>Dropout = 0.1，用于注意力权重、子层输出以及嵌入之和等位置。
 				</p>
 				<p>
-					<strong>GPT-2 / GPT-3：</strong>Dropout = 0.1；GPT-2 的注意力与残差子层中均应用 Dropout。
+					<strong>GPT-3：</strong>Dropout = 0.1；注意力与残差子层中均应用 Dropout。
 				</p>
 				<p>
 					<strong>Llama 3 / Qwen2.5 / Mistral 7B / DeepSeek-V3 / Gemma 2：</strong>预训练配置中 Dropout = 0。现代大模型更多依赖海量数据、权重衰减、归一化与 MoE
@@ -785,7 +1040,7 @@
 					<strong>Post-Norm（原始 Transformer 2017）：</strong>先做子层计算并加上残差，再执行 LayerNorm；深层训练对学习率和初始化更敏感。
 				</p>
 				<p>
-					<strong>Pre-Norm：</strong>GPT-2 / GPT-3、Llama 3、Qwen2.5、Mistral 7B 与 DeepSeek-V3 采用。先归一化再进入注意力/MLP
+					<strong>Pre-Norm：</strong>GPT-3、Llama 3、Qwen2.5、Mistral 7B 与 DeepSeek-V3 采用。先归一化再进入注意力/MLP
 					子层，残差支路保持恒等映射，梯度可以更直接地回传。
 				</p>
 				<p>
@@ -834,6 +1089,152 @@
 			</p>
 			<p>
 				<strong>LLMunderstand.pptx（李宏毅）：</strong>Logit Lens、中间层表征、FFN 记忆与语义方向等可解释性视角。
+			</p>
+		</div>
+	</div>
+
+	<div class="article-section" id="applications" data-click="article-applications">
+		<h2>从模型到应用：大模型如何落地？</h2>
+		<p>
+			训练好一个基础模型只是起点。要让它在真实业务里可靠地完成任务，通常不需要每次都重新训练整个模型：先用提示工程明确任务，再用
+			RAG 接入外部知识，必要时用 LoRA / SFT 固化领域能力，少量事实错误可以通过模型编辑修正，复杂的多步任务则交给 Agent
+			编排工具完成。下面这张“应用技术地图”把常见路线放在同一张坐标里。
+		</p>
+
+		<div class="app-grid">
+			<div class="app-card">
+				<div class="pc-step">技术 1 · 不改权重</div>
+				<div class="pc-title">Prompt Engineering 提示工程</div>
+				<p>
+					通过系统提示、角色设定、少样本示例（few-shot）、思维链（Chain-of-Thought）与输出格式约束，引导模型完成任务。Qwen2.5-0.5B-Instruct
+					等对话模型自带 ChatML 类模板，把 system / user / assistant 消息组织成模型熟悉的格式。
+				</p>
+				<div class="pc-meta">优点：零训练、迭代快 · 局限：受上下文长度限制，不能可靠记住大量私有知识</div>
+			</div>
+			<div class="app-card">
+				<div class="pc-step">技术 2 · 接入知识</div>
+				<div class="pc-title">RAG 检索增强生成</div>
+				<p>
+					先把文档切块并向量化存入向量库；用户提问时先检索最相关的片段，重排后拼进提示词，再让模型基于这些片段作答，并可标注来源。检索可以结合向量相似度与关键词（混合检索），适合企业知识库、客服与文档问答。
+				</p>
+				<div class="pc-meta">优点：知识实时更新、可溯源 · 局限：检索质量决定上限，需处理切块、召回与冲突</div>
+			</div>
+			<div class="app-card">
+				<div class="pc-step">技术 3 · 固化能力</div>
+				<div class="pc-title">SFT / LoRA 微调</div>
+				<p>
+					当提示词难以稳定约束格式、需要特定领域语气，或想把大模型能力蒸馏到更小的模型时，用 LoRA / QLoRA 做监督微调。冻结基座、只训练少量低秩参数，就能在消费级显卡上完成。
+				</p>
+				<div class="pc-meta">优点：行为稳定、可降低推理成本 · 局限：需要高质量数据与评测，会引入训练成本</div>
+			</div>
+			<div class="app-card">
+				<div class="pc-step">技术 4 · 局部纠错</div>
+				<div class="pc-title">Model Editing 模型编辑</div>
+				<p>
+					ROME、MEMIT 等方法先定位存储某条事实的 FFN 层，再对权重做低秩更新，让模型把“A 是 B”改成新事实，而尽量不影响其他知识。它适合修正少量过时或错误事实，不适合大规模知识更新。
+				</p>
+				<div class="pc-meta">优点：单条事实更新快、不增加推理开销 · 局限：连续编辑可能相互干扰，需测副作用</div>
+			</div>
+			<div class="app-card">
+				<div class="pc-step">技术 5 · 多步任务</div>
+				<div class="pc-title">Agent 智能体</div>
+				<p>
+					把 LLM 当作规划与决策核心，配合工具调用（搜索、代码执行、数据库、浏览器）、记忆与校验器，在“计划 → 行动 → 观察 → 反思”的循环中完成多步任务。Function Calling 与 MCP
+					让模型以统一协议发现并调用外部工具。
+				</p>
+				<div class="pc-meta">优点：能操作真实世界与长流程任务 · 局限：调用成本高，需要权限控制、沙箱与完备日志</div>
+			</div>
+		</div>
+
+		<div class="table-scroll">
+			<table class="compare-table">
+				<thead>
+					<tr>
+						<th>方式</th>
+						<th>是否改权重</th>
+						<th>知识 / 能力更新</th>
+						<th>主要成本</th>
+						<th>典型场景</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>Prompt Engineering</td>
+						<td>否</td>
+						<td>即时，靠上下文</td>
+						<td>每次请求的 token 费用</td>
+						<td>快速验证、格式约束、少样本任务</td>
+					</tr>
+					<tr>
+						<td>RAG</td>
+						<td>否</td>
+						<td>更新向量库 / 搜索索引即可</td>
+						<td>检索延迟 + 更长上下文</td>
+						<td>企业私域问答、需要引用来源</td>
+					</tr>
+					<tr>
+						<td>LoRA / SFT</td>
+						<td>是（增量或全量）</td>
+						<td>需重新训练</td>
+						<td>标注数据 + GPU 训练 + 评测</td>
+						<td>固定风格、工具调用、领域适配、小模型蒸馏</td>
+					</tr>
+					<tr>
+						<td>Model Editing</td>
+						<td>局部修改</td>
+						<td>单条事实可快速更新</td>
+						<td>定位与评测成本</td>
+						<td>纠错少量事实、更新过时信息</td>
+					</tr>
+					<tr>
+						<td>Agent</td>
+						<td>通常否</td>
+						<td>取决于工具返回结果</td>
+						<td>多次模型 / 工具调用 + 编排</td>
+						<td>多步研究、浏览器 / 代码 / 办公自动化</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="compare-box">
+			<div class="compare-title">选型顺序：从轻到重，先验证再投入</div>
+			<p>
+				<strong>第一步：</strong>能用 Prompt 解决就不要 RAG，能用 RAG 解决就不要微调。Prompt 与 RAG
+				的迭代周期以分钟计，而微调需要构造数据集、训练、回归评测。
+			</p>
+			<p>
+				<strong>第二步：</strong>当问题集中在“不知道最新事实 / 不知道私有文档”时优先 RAG；当问题集中在“输出风格不稳定、工具调用格式总出错、推理成本太高”时再考虑
+				LoRA / SFT。
+			</p>
+			<p>
+				<strong>第三步：</strong>无论哪条路线，上线前都需要一套可复现的评测集（evals），覆盖准确率、引用正确性、拒答与安全；上线后记录输入输出、工具调用与人工反馈，持续定位失败案例。对
+				0.5B 这类小模型，评测还能帮助判断哪些任务应交给更大的模型或外部工具。
+			</p>
+		</div>
+
+		<div class="compare-box">
+			<div class="compare-title">延伸阅读与资料来源（图解智能）</div>
+			<p>
+				<strong>Tom Yeh《AI by Hand》系列工作簿（MIT License）：</strong>Rnn.xlsx、Multihead_Attention.xlsx、Transformer_Full_Stack.xlsx、Backpropgation.xlsx。本页三个互动实验（RNN vs Transformer、迷你多头注意力、2→2→1 反向传播）的数学结构与手算流程均参考该系列。
+			</p>
+			<p>
+				<strong>《从零构建大模型》：</strong>从零实现分词、注意力、GPT 结构与训练循环，并介绍指令微调流程。
+			</p>
+			<p>
+				<strong>《图解大模型：生成式AI原理与实战》：</strong>以图解方式串联 Transformer、训练流水线与生成式 AI 的应用实践。
+			</p>
+			<p>
+				<strong>《大模型基础（完整版）》：</strong>系统梳理 Transformer、预训练、微调、RLHF、RAG、模型编辑与 Agent 等主题。
+			</p>
+			<p>
+				<strong>《动手学深度学习（PyTorch 版）》：</strong>反向传播、优化器、注意力机制与代码实现的入门教材。
+			</p>
+			<p>
+				<strong>《生成式人工智能》：</strong>生成模型的基本原理、提示与微调方法及应用案例。
+			</p>
+			<p>
+				<strong>《麻省理工：深入理解深度学习》《线性代数的艺术》：</strong>分别从优化与泛化理论、矩阵几何直觉两个角度补充数学基础。
 			</p>
 		</div>
 	</div>
@@ -1093,5 +1494,202 @@
 		border-top: 1px dashed theme('colors.gray.200');
 		font-size: 0.82rem;
 		color: theme('colors.gray.500');
+	}
+
+	#description .article-section[id],
+	#description .article-subsection-l2[id] {
+		scroll-margin-top: 4.5rem;
+	}
+
+	#description .article-toc {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0.25rem 0 1.75rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: 0.6rem;
+		border: 1px solid rgba(124, 58, 237, 0.16);
+		background: rgba(250, 245, 255, 0.75);
+	}
+
+	#description .article-toc .toc-title {
+		margin-right: 0.2rem;
+		font-size: 0.74rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: theme('colors.purple.700');
+	}
+
+	#description .article-toc a {
+		padding: 0.18rem 0.52rem;
+		border-radius: 999px;
+		border: 1px solid theme('colors.gray.200');
+		background: #fff;
+		font-size: 0.75rem;
+		color: theme('colors.gray.600');
+		text-decoration: none;
+		transition:
+			border-color 0.15s,
+			color 0.15s,
+			background 0.15s;
+
+		&:hover {
+			border-color: theme('colors.purple.300');
+			background: rgba(124, 58, 237, 0.06);
+			color: theme('colors.purple.700');
+			text-decoration: none;
+		}
+	}
+
+	#description .formula-box {
+		margin: 1rem 0 1.25rem;
+		padding: 0.85rem 1rem 0.75rem;
+		border: 1px solid rgba(124, 58, 237, 0.18);
+		border-radius: 0.5rem;
+		background: rgba(124, 58, 237, 0.04);
+	}
+
+	#description .formula-box .formula-label {
+		margin-bottom: 0.15rem;
+		font-size: 0.84rem;
+		font-weight: 600;
+		color: theme('colors.purple.700');
+	}
+
+	#description .formula-box .katex-display {
+		margin: 0.45rem 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		color: theme('colors.gray.800');
+	}
+
+	#description .formula-box .formula-desc {
+		margin: 0.45rem 0 0;
+		font-size: 0.86rem;
+		line-height: 1.65;
+		color: theme('colors.gray.600');
+	}
+
+	#description .code-block {
+		margin: 1rem 0 1.25rem;
+		border-radius: 0.5rem;
+		overflow: hidden;
+		border: 1px solid #1e293b;
+		background: #0f172a;
+	}
+
+	#description .code-block .code-caption {
+		padding: 0.45rem 0.8rem;
+		font-size: 0.72rem;
+		line-height: 1.4;
+		color: #cbd5e1;
+		background: #1e293b;
+		border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+	}
+
+	#description .code-block pre {
+		margin: 0;
+		padding: 0.75rem 0.85rem;
+		overflow-x: auto;
+		background: #0f172a;
+	}
+
+	#description .code-block code {
+		display: block;
+		background: transparent;
+		color: #e2e8f0;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+		font-size: 0.78rem;
+		line-height: 1.65;
+		white-space: pre;
+	}
+
+	#description .pipeline-grid,
+	#description .app-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+		margin: 0.85rem 0 1.1rem;
+	}
+
+	#description .pipeline-card,
+	#description .app-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		padding: 0.75rem 0.85rem;
+		border-radius: 0.55rem;
+		border: 1px solid theme('colors.gray.200');
+		background: rgba(255, 255, 255, 0.9);
+		box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+	}
+
+	#description .pipeline-card:nth-child(1) {
+		border-top: 3px solid theme('colors.blue.400');
+	}
+	#description .pipeline-card:nth-child(2) {
+		border-top: 3px solid theme('colors.purple.400');
+	}
+	#description .pipeline-card:nth-child(3) {
+		border-top: 3px solid theme('colors.emerald.400');
+	}
+	#description .pipeline-card:nth-child(4) {
+		border-top: 3px solid theme('colors.amber.400');
+	}
+
+	#description .app-card {
+		border-top: 3px solid rgba(124, 58, 237, 0.32);
+	}
+	#description .app-card:last-child {
+		grid-column: 1 / -1;
+	}
+
+	#description .pipeline-card .pc-step,
+	#description .app-card .pc-step {
+		font-size: 0.68rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: theme('colors.blue.600');
+	}
+
+	#description .app-card .pc-step {
+		color: theme('colors.purple.600');
+	}
+
+	#description .pipeline-card .pc-title,
+	#description .app-card .pc-title {
+		font-size: 0.94rem;
+		font-weight: 600;
+		line-height: 1.35;
+		color: theme('colors.gray.800');
+	}
+
+	#description .pipeline-card p,
+	#description .app-card p {
+		margin: 0;
+		font-size: 0.82rem;
+		line-height: 1.65;
+		color: theme('colors.gray.600');
+	}
+
+	#description .pipeline-card .pc-meta,
+	#description .app-card .pc-meta {
+		margin-top: auto;
+		padding-top: 0.45rem;
+		border-top: 1px dashed theme('colors.gray.200');
+		font-size: 0.7rem;
+		line-height: 1.5;
+		color: theme('colors.gray.400');
+	}
+
+	@media (max-width: 720px) {
+		#description .pipeline-grid,
+		#description .app-grid {
+			grid-template-columns: 1fr;
+		}
+		#description .app-card:last-child {
+			grid-column: auto;
+		}
 	}
 </style>

@@ -19,7 +19,7 @@
 	const valHeadVectorColor = 'bg-green-300';
 
 	$: headDim = $modelMeta.dimension / $modelMeta.attention_head_num;
-	$: kvDim = ($modelMeta.kv_head_num ?? $modelMeta.attention_head_num) * headDim;
+	$: kvDim = $modelMeta.kv_head_num * headDim;
 	$: qkvDim = $modelMeta.dimension + 2 * kvDim;
 	$: headOffset = ($vectorHeight / $modelMeta.attention_head_num) * $attentionHeadIdx;
 </script>

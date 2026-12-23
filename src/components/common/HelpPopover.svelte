@@ -1,32 +1,8 @@
 <script lang="ts">
 	import { Popover } from 'flowbite-svelte';
-	import { userId } from '~/store';
-	import { onClickReadMore } from '~/utils/event';
 
 	export let id: string;
 	export let placement: string = 'bottom';
-	export let goTo: string | undefined = undefined;
-	export let textbook: string | undefined = undefined;
-
-	let startTime;
-	const onShow = (e) => {
-		startTime = e.timeStamp;
-		window.dataLayer?.push({
-			event: 'visibility-show',
-			visible_name: `help-popover-${id}`,
-			start_time: e.timeStamp,
-			user_id: $userId
-		});
-	};
-	const onHide = (e) => {
-		window.dataLayer?.push({
-			event: 'visibility-hide',
-			visible_name: `help-popover-${id}`,
-			end_time: e.timeStamp,
-			visible_duration: e.timeStamp - (startTime || 0),
-			user_id: $userId
-		});
-	};
 </script>
 
 <div {id} class="help" data-click={`help-icon`}>
@@ -45,38 +21,11 @@
 	{placement}
 	class="help popover"
 	data-click={`help-popover-${id}`}
-	on:show={(e) => {
-		if (e.detail) {
-			onShow(e);
-		} else {
-			onHide(e);
-		}
-	}}
-	><div class="help-content">
-		<slot />
-		{#if textbook}
-			<div class="textbook-link">
-				<a
-					href={`https://transformer-explainer.github.io/textbook/${textbook}`}
-					target="_blank"
-					data-click={`textbook-link-${id}`}
-					class="text-blue-600 hover:underline"
-				>
-					Open Textbook
-				</a>
-			</div>
-		{/if}
-		{#if goTo}
-			<div
-				data-click={`read-more-btn-${id}`}
-				class="more-btn mt-1 text-blue-600 hover:underline"
-				on:click={(e) => onClickReadMore(e, goTo, { value: id })}
-			>
-				Read more
-			</div>
-		{/if}
-	</div></Popover
 >
+	<div class="help-content">
+		<slot />
+	</div>
+</Popover>
 
 <style lang="scss">
 	.help-content {
@@ -85,8 +34,5 @@
 		line-height: 1.2;
 		font-weight: 400;
 		font-size: 0.8rem;
-	}
-	.more-btn {
-		cursor: pointer;
 	}
 </style>

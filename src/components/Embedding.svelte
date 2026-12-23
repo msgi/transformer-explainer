@@ -7,18 +7,15 @@
 		blockIdx,
 		isExpandOrCollapseRunning,
 		textbookCurrentPageId,
-		isTextbookOpen,
-		userId
+		isTextbookOpen
 	} from '~/store';
 	import classNames from 'classnames';
 	import { gsap, Flip } from '~/utils/gsap';
 	import { tick, setContext, getContext, onMount } from 'svelte';
 	import VectorCanvas from './common/VectorCanvas.svelte';
 	import * as d3 from 'd3';
-	import HelpPopover from './common/HelpPopover.svelte';
 	import tailwindConfig from '../../tailwind.config';
 	import resolveConfig from 'tailwindcss/resolveConfig';
-	import { ga } from '~/utils/event';
 	import { Tooltip } from 'flowbite-svelte';
 	import { ZoomInOutline } from 'flowbite-svelte-icons';
 
@@ -80,9 +77,6 @@
 	// animation
 	let containerState: any;
 
-	// google analytics
-	let startTime = null;
-
 	const expandEmbedding = async () => {
 		containerState = Flip.getState('.embedding .token-column');
 		isEmbeddingExpanded = true;
@@ -103,28 +97,9 @@
 			duration: 0.5,
 			delay: 0.5
 		});
-
-		startTime = performance.now();
-		window.dataLayer?.push({
-			event: 'visibility-show',
-			visible_name: 'embedding-expansion',
-			start_time: startTime,
-			user_id: $userId
-		});
 	};
 
 	const collapseEmbedding = async () => {
-		let endTime = performance.now();
-		let visibleDuration = endTime - startTime;
-
-		window.dataLayer?.push({
-			event: 'visibility-hide',
-			visible_name: 'embedding-expansion',
-			end_time: endTime,
-			visible_duration: visibleDuration,
-			user_id: $userId
-		});
-
 		containerState = Flip.getState('.embedding .token-column');
 		isEmbeddingExpanded = false;
 		await tick();
@@ -198,11 +173,6 @@
 					<div class="subtitle flex items-center gap-1">
 						<TextbookTooltip id="token-embedding"><span>词嵌入</span></TextbookTooltip
 						>
-						<!-- <HelpPopover
-							id="token-embedding"
-							goTo="article-token-embedding"
-							>{`Converts tokens into numerical \nrepresentations using embeddings \nderived from predefined vocabulary, \ncapturing their semantic meaning.`}</HelpPopover
-						> -->
 					</div>
 					{#each $tokens as token, index}
 						<div class="token-id flex items-center">
@@ -243,7 +213,6 @@
 				<Tooltip triggeredBy=".embedding .vector" class="popover" placement="right"
 					>vector({$modelMeta.dimension})</Tooltip
 				>
-				<!-- <PositionalEncodingPopover triggeredBy=".position-embedding" /> -->
 			{/if}
 		</div>
 

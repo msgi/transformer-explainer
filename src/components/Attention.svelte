@@ -14,7 +14,6 @@
 
 	import { setContext, getContext } from 'svelte';
 	import { Tooltip } from 'flowbite-svelte';
-	import { onClickReadMore } from '~/utils/event';
 	import TextbookTooltip from './common/TextbookTooltip.svelte';
 
 	export let className: string | undefined = undefined;
@@ -30,7 +29,7 @@
 	const outputVectorColor = 'bg-purple-300';
 
 	$: headDim = $modelMeta.dimension / $modelMeta.attention_head_num;
-	$: kvHeadNum = $modelMeta.kv_head_num ?? $modelMeta.attention_head_num;
+	$: kvHeadNum = $modelMeta.kv_head_num;
 	$: kvHeadIdx = $attentionHeadIdx % kvHeadNum;
 	$: kvLabel =
 		kvHeadNum < $modelMeta.attention_head_num

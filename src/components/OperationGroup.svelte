@@ -1,12 +1,7 @@
 <script lang="ts">
 	import classNames from 'classnames';
 	import Operation from './Operation.svelte';
-	import DropoutPopover from './popovers/DropoutPopover.svelte';
 	import { tokens } from '~/store';
-	import LayerNormPopover from './popovers/LayerNormPopover.svelte';
-	import ActivationPopover from './popovers/ActivationPopover.svelte';
-	import ResidualPopover from './popovers/ResidualPopover.svelte';
-	import { onClickReadMore } from '~/utils/event';
 	import { drawResidualLine } from '~/utils/animation';
 	import {
 		isTextbookOpen,
@@ -90,7 +85,6 @@
 			/>
 		{/each}
 	</div>
-	<!-- <ActivationPopover triggeredBy={`#${id}`} offset={1} /> -->
 {:else if type === 'dropout'}
 	<div
 		{id}
@@ -118,7 +112,6 @@
 			/>
 		{/each}
 	</div>
-	<!-- <DropoutPopover triggeredBy={`#${id}`} offset={1} /> -->
 {:else if type === 'ln'}
 	<div
 		{id}
@@ -146,7 +139,6 @@
 			/>
 		{/each}
 	</div>
-	<!-- <LayerNormPopover triggeredBy={`#${id}`} /> -->
 {:else if type === 'residual-start'}
 	<div
 		data-click="residual-start"
@@ -171,7 +163,6 @@
 			/>
 		{/each}
 	</div>
-	<!-- <ResidualPopover reference={`#${id}-start`} triggeredBy={`[id^='${id}-']`} offset={1} /> -->
 {:else if type === 'residual-end'}
 	<div
 		id={`${id}-end`}

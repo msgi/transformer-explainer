@@ -7,11 +7,9 @@ import {
 	isModelRunning,
 	predictedToken,
 	modelSession,
-	modelMeta,
-	modelMetaMap
+	modelMeta
 } from '~/store';
 import { get } from 'svelte/store';
-import { reshapeArray } from './array';
 import { showFlowAnimation } from './animation';
 
 export const fakeRunWithCachedData = async ({
@@ -77,22 +75,9 @@ export const runModel = async ({
 		await showFlowAnimation(input_tokens.length, isOneTokenAdded);
 
 		predictedToken.set(sampled);
-		// setPredictedTokenForAnimation(probabilities, sampled, sampling);
 
 		isModelRunning.set(false);
 	}, 0);
-};
-
-const setPredictedTokenForAnimation = (probabilities, sampled, sampling) => {
-	let delay = 10;
-	let topK = probabilities.slice(0, sampling.value);
-	let animationTokens = [...topK, ...topK.slice(sampled.rank).reverse()];
-
-	for (let i = 0; i < animationTokens.length; i++) {
-		setTimeout(() => {
-			predictedToken.set(animationTokens[i]);
-		}, i * delay);
-	}
 };
 
 export const adjustTemperature = async ({
@@ -111,7 +96,6 @@ export const adjustTemperature = async ({
 	modelData.update((d) => ({ ...d, probabilities, sampled }));
 
 	predictedToken.set(sampled);
-	// setPredictedTokenForAnimation(probabilities, sampled, sampling);
 };
 
 export const getTokenization = async (tokenizer: PreTrainedTokenizer, input: string) => {
@@ -148,7 +132,7 @@ const getQwenData = async (session: ort.InferenceSession, token_ids: number[]) =
 	const len = token_ids.length;
 	const layerNum = meta.layer_num;
 	const headNum = meta.attention_head_num;
-	const kvHeads = meta.kv_head_num ?? 1;
+	const kvHeads = meta.kv_head_num;
 	const headDim = meta.dimension / headNum;
 
 	const feeds: Record<string, ort.Tensor> = {
@@ -201,49 +185,15 @@ const getQwenData = async (session: ort.InferenceSession, token_ids: number[]) =
 };
 
 export const getData = async (token_ids: number[]) => {
+	const session = get(modelSession);
+	if (!session) {
+		throw new Error('Model session is not initialized.');
+	}
+
 	try {
-		// Get the session from the store
-		const session = get(modelSession);
-		if (!session) {
-			throw new Error('Model session is not initialized.');
-		}
-
-		if (session.inputNames.includes('input_ids')) {
-			return await getQwenData(session, token_ids);
-		}
-
-		// Convert token_ids to tensor
-		const inputTensor = new ort.Tensor('int64', token_ids, [1, token_ids.length]);
-
-		// Prepare the feeds (inputs)
-		const feeds = { input: inputTensor };
-
-		// Run inference
-		const results = await session.run(feeds);
-
-		// Extract the logits
-		const logits = results['linear_output'].data;
-
-		// Extract the dictionary values
-		const outputs = targetTensors.reduce(
-			(obj, key) => {
-				const out = results[key];
-				const processedData = {
-					// ...out,
-					data: reshapeArray([...out.cpuData], out.dims)
-				};
-				obj[key] = processedData;
-				return obj;
-			},
-			{} as ModelData['outputs']
-		);
-
-		return {
-			logits,
-			outputs
-		};
+		return await getQwenData(session, token_ids);
 	} catch (error) {
-		console.error('Error during inference:', error.message);
+		console.error('Error during inference:', error);
 		throw error;
 	}
 };
@@ -393,12 +343,6 @@ function formatTokenForDisplay(token: string): string {
 function randomChoice(items: Probabilities): Probability {
 	const probabilities = items.map((d) => d.probability);
 
-	// Ensure probabilities sum to 1
-	// const totalProb = probabilities.reduce((sum, p) => sum + p, 0);
-	// if (Math.abs(totalProb - 1.0) > 1e-6) {
-	// 	throw new Error('Probabilities must sum to 1.');
-	// }
-
 	// Generate a random number between 0 and 1
 	const random = Math.random();
 
@@ -414,79 +358,3 @@ function randomChoice(items: Probabilities): Probability {
 	// Fallback in case of numerical issues
 	return items[items.length - 1];
 }
-
-const attentionTensors = Array(modelMetaMap.gpt2.layer_num)
-	.fill(0)
-	.flatMap((_, i) => {
-		return Array(modelMetaMap.gpt2.attention_head_num)
-			.fill(0)
-			.flatMap((_, j) => [
-				`block_${i}_attn_head_${j}_attn`,
-				`block_${i}_attn_head_${j}_attn_scaled`,
-				`block_${i}_attn_head_${j}_attn_masked`,
-				`block_${i}_attn_head_${j}_attn_softmax`,
-				`block_${i}_attn_head_${j}_attn_dropout`
-			]);
-	});
-
-const targetTensors = [...attentionTensors];
-
-// const targetTensors = [
-// 'tok_emb',
-// 'transformer_wpe_weight',
-// 'pos_emb',
-// 'input_emb',
-// 'input_emb_dropout',
-// 'block_0_ln_1_input_mean',
-// 'block_0_ln_1_input_var',
-// 'block_0_ln_1_input_normalized',
-// 'block_0_ln_1_weight',
-// 'block_0_ln_1_bias',
-// 'block_0_ln_1_output',
-// 'block_0_attn_head_0_q_weights',
-// 'block_0_attn_head_0_k_weights',
-// 'block_0_attn_head_0_v_weights',
-// 'block_0_attn_head_0_q_bias',
-// 'block_0_attn_head_0_k_bias',
-// 'block_0_attn_head_0_v_bias',
-// 'block_0_attn_head_0_q',
-// 'block_0_attn_head_0_k',
-// 'block_0_attn_head_0_v',
-// 'block_0_attn_head_0_q_transposed',
-// 'block_0_attn_head_0_k_transposed',
-// 'block_0_attn_head_0_v_transposed',
-// 'block_0_attn_head_0_attn',
-// 'block_0_attn_head_0_attn_scaled',
-// 'block_0_attn_head_0_attn_masked',
-// 'block_0_attn_head_0_attn_softmax',
-// 'block_0_attn_head_0_attn_dropout',
-// 'block_0_attn_head_0_v_output',
-// 'block_0_attn_v_output_combined',
-// 'block_0_attn_proj_weights',
-// 'block_0_attn_proj_bias',
-// 'block_0_attn_attn_output',
-// 'block_0_res_1',
-// 'block_0_ln_2_input_mean',
-// 'block_0_ln_2_input_var',
-// 'block_0_ln_2_input_normalized',
-// 'block_0_ln_2_weight',
-// 'block_0_ln_2_bias',
-// 'block_0_ln_2_output',
-// 'block_0_mlp_linear_1_weight',
-// 'block_0_mlp_linear_1_bias',
-// 'block_0_mlp_linear_1_output',
-// 'block_0_mlp_gelu_output',
-// 'block_0_mlp_linear_2_weight',
-// 'block_0_mlp_linear_2_bias',
-// 'block_0_mlp_linear_2_output',
-// 'block_0_mlp_output_after_dropout',
-// 'block_0_res_2',
-// 'ln_f_input_mean',
-// 'ln_f_input_var',
-// 'ln_f_input_normalized',
-// 'ln_f_weight',
-// 'ln_f_bias',
-// 'ln_f_output',
-// 'linear_weight',
-// 	'linear_output'
-// ];

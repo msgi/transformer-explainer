@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { userId } from '~/store';
-
 	export let className: string | undefined;
 	export let disabled: boolean = false;
 	export let min: number;
@@ -9,23 +7,6 @@
 	export let value: number;
 	export let valueText: string;
 	export let onClick: (() => void) | undefined = undefined;
-
-	let startValue = null;
-	let endValue = null;
-
-	function handleMouseDown() {
-		startValue = valueText;
-	}
-
-	function handleMouseUp() {
-		endValue = valueText;
-		window.dataLayer?.push({
-			event: `slider-interaction-${className}`,
-			slider_start_value: startValue,
-			slider_end_value: endValue,
-			user_id: $userId
-		});
-	}
 </script>
 
 <div class={`slider-input shrink-0 text-gray-900 ${className}`}>
@@ -46,8 +27,6 @@
 				e.stopPropagation();
 				onClick?.();
 			}}
-			on:mousedown={handleMouseDown}
-			on:mouseup={handleMouseUp}
 		/>
 		<div class="value">
 			<p>{valueText}</p>
